@@ -6,6 +6,7 @@ import {
   TOKEN_PREFIX,
   type AllowedLocations,
   type AuditDecision,
+  type AuditLogEntry,
   type ProxyRoute,
   type SecretPayload,
 } from '@keyveil/shared';
@@ -43,6 +44,7 @@ import {
   extractKeyveilTokenFromAuthHeader,
   readRequestBodyLimited,
 } from './http-utils.js';
+import type { LiveEventHub } from './live-events.js';
 import type { OAuth2Manager } from './oauth.js';
 import { createPinnedFetch } from './pinned-fetch.js';
 import type { WebhookDispatcher } from './webhooks.js';
@@ -52,6 +54,7 @@ export interface ProxyEngineOptions {
   rateLimiter: SlidingWindowRateLimiter;
   oauthManager: OAuth2Manager;
   webhookDispatcher: WebhookDispatcher;
+  liveEvents: LiveEventHub;
   trustProxy: boolean;
   trustedProxyHops?: number;
   fetchImpl?: typeof fetch;
@@ -567,12 +570,36 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
     rateLimiter,
     oauthManager,
     webhookDispatcher,
+    liveEvents,
     trustProxy,
     trustedProxyHops = 1,
     lookupFn,
   } = options;
   const customFetchImpl = options.fetchImpl;
   const upstreamTimeoutMs = options.upstreamTimeoutMs ?? DEFAULT_UPSTREAM_TIMEOUT_MS;
+
+  const publishProxyHit = (
+    auditEntry: AuditLogEntry,
+    organizationId: string | null,
+    projectId: string | null,
+  ) => {
+    liveEvents.publish({
+      type: 'proxy.hit',
+      timestamp: auditEntry.timestamp,
+      organizationId,
+      projectId,
+      auditEntry,
+      summary: {
+        decision: auditEntry.decision,
+        statusCode: auditEntry.statusCode,
+        targetHost: auditEntry.targetHost,
+        targetPath: auditEntry.targetPath,
+        actorLabel: auditEntry.actorLabel,
+        redactionsCount: auditEntry.redactionsCount,
+        tokensUsed: auditEntry.tokensUsed,
+      },
+    });
+  };
 
   const router = new Hono();
 
@@ -587,7 +614,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
     // Bidirectional Control-Plane / Data-Plane Split: reject kvo_ operator tokens immediately!
     const opTokenOnDataPlane = detectOperatorTokenOnDataPlane(c.req.raw.headers, c.req.url);
     if (opTokenOnDataPlane) {
-      store.appendAuditLog({
+      const auditEntry = store.appendAuditLog({
         actorType: 'human',
         actorId: 'operator-token',
         actorLabel: opTokenOnDataPlane.token.slice(0, 12),
@@ -602,6 +629,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
         requestId,
         sourceIp,
       });
+      publishProxyHit(auditEntry, null, null);
       return buildProblemResponse({
         status: 403,
         code: 'OPERATOR_TOKEN_FORBIDDEN_ON_DATA_PLANE',
@@ -629,7 +657,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
     const resolved = store.findGrantByToken(extracted.token);
     if (!resolved) {
       if (extracted.isHoneyPrefix) {
-        store.appendAuditLog({
+        const auditEntry = store.appendAuditLog({
           actorType: 'agent',
           actorId: 'unknown-honey-token',
           actorLabel: 'honey-token',
@@ -644,6 +672,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
           requestId,
           sourceIp,
         });
+        publishProxyHit(auditEntry, null, null);
         webhookDispatcher.dispatchEvent('security.honey_token', {
           surface: 'whoami',
           requestId,
@@ -659,7 +688,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
         });
       }
 
-      store.appendAuditLog({
+      const auditEntry = store.appendAuditLog({
         actorType: 'agent',
         actorId: 'unknown',
         actorLabel: 'unknown-token',
@@ -674,6 +703,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
         requestId,
         sourceIp,
       });
+      publishProxyHit(auditEntry, null, null);
       return buildProblemResponse({
         status: 401,
         code: 'INVALID_TOKEN',
@@ -689,7 +719,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
 
     // Honey token detection
     if (grant.isHoneyToken || secret.isHoneyToken) {
-      store.appendAuditLog({
+      const auditEntry = store.appendAuditLog({
         actorType: 'agent',
         actorId: agent.id,
         actorLabel: agent.name,
@@ -705,6 +735,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
         requestId,
         sourceIp,
       });
+      publishProxyHit(auditEntry, store.getProjectOrganizationId(secret.projectId), secret.projectId);
       webhookDispatcher.dispatchEvent('security.honey_token', {
         surface: 'whoami',
         requestId,
@@ -850,7 +881,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
       rawRequestBody = await readRequestBodyLimited(c.req.raw, system.maxBodyBytes);
     } catch (err) {
       if (err instanceof BodyTooLargeError) {
-        store.appendAuditLog({
+        const auditEntry = store.appendAuditLog({
           actorType: 'agent',
           actorId: 'unknown',
           actorLabel: 'proxy-caller',
@@ -865,6 +896,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
           requestId,
           sourceIp,
         });
+        publishProxyHit(auditEntry, null, null);
         return buildProblemResponse({
           status: 413,
           code: 'PAYLOAD_TOO_LARGE',
@@ -882,7 +914,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
     // -----------------------------------------------------------------------
     const opTokenOnDataPlane = detectOperatorTokenOnDataPlane(c.req.raw.headers, c.req.url);
     if (opTokenOnDataPlane) {
-      store.appendAuditLog({
+      const auditEntry = store.appendAuditLog({
         actorType: 'human',
         actorId: 'operator-token',
         actorLabel: opTokenOnDataPlane.token.slice(0, 12),
@@ -897,6 +929,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
         requestId,
         sourceIp,
       });
+      publishProxyHit(auditEntry, null, null);
       return buildProblemResponse({
         status: 403,
         code: 'OPERATOR_TOKEN_FORBIDDEN_ON_DATA_PLANE',
@@ -913,7 +946,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
     // -----------------------------------------------------------------------
     const extractedToken = extractDataPlaneToken(c.req.raw.headers);
     if (!extractedToken) {
-      store.appendAuditLog({
+      const auditEntry = store.appendAuditLog({
         actorType: 'agent',
         actorId: 'anonymous',
         actorLabel: 'missing-token',
@@ -928,6 +961,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
         requestId,
         sourceIp,
       });
+      publishProxyHit(auditEntry, null, null);
       return buildProblemResponse({
         status: 401,
         code: 'MISSING_TOKEN',
@@ -942,7 +976,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
     const resolved = store.findGrantByToken(extractedToken.token);
     if (!resolved) {
       if (extractedToken.isHoneyPrefix) {
-        store.appendAuditLog({
+        const auditEntry = store.appendAuditLog({
           actorType: 'agent',
           actorId: 'unknown-honey-token',
           actorLabel: 'honey-token',
@@ -957,6 +991,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
           requestId,
           sourceIp,
         });
+        publishProxyHit(auditEntry, null, null);
         webhookDispatcher.dispatchEvent('security.honey_token', {
           surface: mode,
           requestId,
@@ -974,7 +1009,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
         });
       }
 
-      store.appendAuditLog({
+      const auditEntry = store.appendAuditLog({
         actorType: 'agent',
         actorId: 'unknown',
         actorLabel: 'invalid-token',
@@ -989,6 +1024,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
         requestId,
         sourceIp,
       });
+      publishProxyHit(auditEntry, null, null);
       return buildProblemResponse({
         status: 401,
         code: 'INVALID_TOKEN',
@@ -1000,6 +1036,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
     }
 
     const { grant, agent, secret } = resolved;
+    const secretOrgId = store.getProjectOrganizationId(secret.projectId);
 
     const auditAgent = (input: {
       statusCode: number;
@@ -1012,8 +1049,8 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
       tokensUsed?: number | null;
       resourceType?: string;
       resourceId?: string | null;
-    }) => {
-      store.appendAuditLog({
+    }): AuditLogEntry => {
+      const auditEntry = store.appendAuditLog({
         actorType: 'agent',
         actorId: agent.id,
         actorLabel: agent.name,
@@ -1032,6 +1069,8 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
         tokensUsed: input.tokensUsed ?? null,
         sourceIp,
       });
+      publishProxyHit(auditEntry, secretOrgId, secret.projectId);
+      return auditEntry;
     };
 
     // -----------------------------------------------------------------------
@@ -1484,7 +1523,7 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
         justification,
       });
 
-      auditAgent({
+      const auditEntry = auditAgent({
         statusCode: 403,
         decision: 'approval_required',
         reason: `Human approval required (approvalId=${approval.id})`,
@@ -1493,6 +1532,14 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
         targetPath: targetUrl.pathname,
         resourceType: 'approval',
         resourceId: approval.id,
+      });
+
+      liveEvents.publish({
+        type: 'approval.changed',
+        timestamp: auditEntry.timestamp,
+        organizationId: secretOrgId,
+        projectId: secret.projectId,
+        auditEntry,
       });
 
       webhookDispatcher.dispatchEvent('approval.requested', {
@@ -1602,6 +1649,12 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
         const rawDetail = err instanceof Error ? err.message : 'OAuth2 token refresh failed';
         const safeDetail = scrubString(rawDetail, scrubVariants).text;
         store.updateSecretHealth(secret.id, 'degraded', safeDetail);
+        liveEvents.publish({
+          type: 'secret.changed',
+          timestamp: new Date().toISOString(),
+          organizationId: secretOrgId,
+          projectId: secret.projectId,
+        });
         webhookDispatcher.dispatchEvent('secret.degraded', {
           requestId,
           secretId: secret.id,
@@ -2003,6 +2056,12 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
     // -----------------------------------------------------------------------
     if (upstreamRes.status === 401) {
       store.updateSecretHealth(secret.id, 'expired', 'Upstream returned HTTP 401 Unauthorized');
+      liveEvents.publish({
+        type: 'secret.changed',
+        timestamp: new Date().toISOString(),
+        organizationId: secretOrgId,
+        projectId: secret.projectId,
+      });
       const healthPayload = {
         requestId,
         secretId: secret.id,
@@ -2015,6 +2074,12 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
       webhookDispatcher.dispatchEvent('secret.degraded', healthPayload);
     } else if (upstreamRes.status === 403) {
       store.updateSecretHealth(secret.id, 'degraded', 'Upstream returned HTTP 403 Forbidden');
+      liveEvents.publish({
+        type: 'secret.changed',
+        timestamp: new Date().toISOString(),
+        organizationId: secretOrgId,
+        projectId: secret.projectId,
+      });
       webhookDispatcher.dispatchEvent('secret.degraded', {
         requestId,
         secretId: secret.id,
@@ -2026,6 +2091,12 @@ export function createProxyEngineRouter(options: ProxyEngineOptions): Hono {
     } else if (upstreamRes.status >= 200 && upstreamRes.status < 300) {
       if (secret.healthStatus !== 'healthy') {
         store.updateSecretHealth(secret.id, 'healthy', null);
+        liveEvents.publish({
+          type: 'secret.changed',
+          timestamp: new Date().toISOString(),
+          organizationId: secretOrgId,
+          projectId: secret.projectId,
+        });
       }
       store.touchSecretLastUsed(secret.id);
     }

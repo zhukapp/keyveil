@@ -3,6 +3,7 @@ import type {
   AuditChainVerification,
   AuditDecision,
   AuditLogEntry,
+  LiveEvent,
   UserRole,
   WebhookConfig,
   WebhookEventType,
@@ -38,6 +39,9 @@ import { useToast } from '../components/Toast';
 
 interface AuditWebhooksViewProps {
   userRole: UserRole;
+  liveTick?: number;
+  latestLiveEvent?: LiveEvent | null;
+  recentFlashIds?: Set<string>;
 }
 
 const ALL_WEBHOOK_EVENTS: Array<{ id: WebhookEventType; label: string }> = [
@@ -53,7 +57,12 @@ const ALL_WEBHOOK_EVENTS: Array<{ id: WebhookEventType; label: string }> = [
   { id: 'system.kill_switch', label: 'system.kill_switch' },
 ];
 
-export function AuditWebhooksView({ userRole }: AuditWebhooksViewProps) {
+export function AuditWebhooksView({
+  userRole,
+  liveTick = 0,
+  latestLiveEvent = null,
+  recentFlashIds,
+}: AuditWebhooksViewProps) {
   const { pushToast } = useToast();
   const isAdmin = userRole === 'admin';
   const canViewWebhooks = userRole === 'admin' || userRole === 'auditor';
@@ -95,37 +104,47 @@ export function AuditWebhooksView({ userRole }: AuditWebhooksViewProps) {
   const [deleteWhTarget, setDeleteWhTarget] = useState<WebhookConfig | null>(null);
   const [deletingWh, setDeletingWh] = useState(false);
 
-  const loadAudit = useCallback(async () => {
-    setAuditLoading(true);
-    try {
-      const res = await api.audit.list({
-        limit,
-        offset,
-        decision: decisionFilter,
-        actorType: actorFilter,
-        q: query.trim() || undefined,
-      });
-      setEntries(res.entries);
-      setTotal(res.total);
-    } catch (err) {
-      pushToast(err instanceof ApiError ? err.message : 'Failed to load audit log', 'error');
-    } finally {
-      setAuditLoading(false);
-    }
-  }, [offset, decisionFilter, actorFilter, query, pushToast]);
+  const loadAudit = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!opts?.silent) setAuditLoading(true);
+      try {
+        const res = await api.audit.list({
+          limit,
+          offset,
+          decision: decisionFilter,
+          actorType: actorFilter,
+          q: query.trim() || undefined,
+        });
+        setEntries(res.entries);
+        setTotal(res.total);
+      } catch (err) {
+        if (!opts?.silent) {
+          pushToast(err instanceof ApiError ? err.message : 'Failed to load audit log', 'error');
+        }
+      } finally {
+        if (!opts?.silent) setAuditLoading(false);
+      }
+    },
+    [offset, decisionFilter, actorFilter, query, pushToast],
+  );
 
-  const loadWebhooks = useCallback(async () => {
-    if (!canViewWebhooks) return;
-    setWebhooksLoading(true);
-    try {
-      const list = await api.webhooks.list();
-      setWebhooks(list);
-    } catch (err) {
-      pushToast(err instanceof ApiError ? err.message : 'Failed to load webhooks', 'error');
-    } finally {
-      setWebhooksLoading(false);
-    }
-  }, [canViewWebhooks, pushToast]);
+  const loadWebhooks = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!canViewWebhooks) return;
+      if (!opts?.silent) setWebhooksLoading(true);
+      try {
+        const list = await api.webhooks.list();
+        setWebhooks(list);
+      } catch (err) {
+        if (!opts?.silent) {
+          pushToast(err instanceof ApiError ? err.message : 'Failed to load webhooks', 'error');
+        }
+      } finally {
+        if (!opts?.silent) setWebhooksLoading(false);
+      }
+    },
+    [canViewWebhooks, pushToast],
+  );
 
   useEffect(() => {
     if (tab === 'audit') {
@@ -134,6 +153,43 @@ export function AuditWebhooksView({ userRole }: AuditWebhooksViewProps) {
       void loadWebhooks();
     }
   }, [tab, loadAudit, loadWebhooks]);
+
+  // Immediate optimistic prepend of brand-new live audit entry on page 1
+  useEffect(() => {
+    const entry = latestLiveEvent?.auditEntry;
+    if (!entry || tab !== 'audit' || offset !== 0) return;
+    if (decisionFilter && entry.decision !== decisionFilter) return;
+    if (actorFilter && entry.actorType !== actorFilter) return;
+    if (query.trim()) {
+      const needle = query.trim().toLowerCase();
+      const haystack = [
+        entry.actorLabel,
+        entry.action,
+        entry.targetHost ?? '',
+        entry.targetPath ?? '',
+        entry.reason ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!haystack.includes(needle)) return;
+    }
+
+    setEntries((prev) => {
+      if (prev.some((e) => e.id === entry.id)) return prev;
+      return [entry, ...prev].slice(0, limit);
+    });
+    setTotal((t) => t + 1);
+  }, [latestLiveEvent, tab, offset, decisionFilter, actorFilter, query]);
+
+  // Debounced silent server reconciliation on live SSE events
+  useEffect(() => {
+    if (liveTick === 0) return;
+    if (tab === 'audit') {
+      void loadAudit({ silent: true });
+    } else {
+      void loadWebhooks({ silent: true });
+    }
+  }, [liveTick, tab, loadAudit, loadWebhooks]);
 
   const handleVerifyChain = async () => {
     setVerifying(true);
@@ -462,7 +518,9 @@ export function AuditWebhooksView({ userRole }: AuditWebhooksViewProps) {
                         <Fragment key={entry.id}>
                           <tr
                             onClick={() => setExpandedId(expanded ? null : entry.id)}
-                            className="cursor-pointer transition-colors hover:bg-white/[0.025]"
+                            className={`cursor-pointer transition-colors hover:bg-white/[0.025] ${
+                              recentFlashIds?.has(entry.id) ? 'kv-live-row' : ''
+                            }`}
                           >
                             <td className="py-2.5 px-3" style={{ color: 'var(--kv-text-muted)' }}>
                               {expanded ? (

@@ -28,6 +28,7 @@ interface OverviewViewProps {
   loading: boolean;
   onRefresh: () => Promise<void>;
   onNavigate: (nav: NavSection) => void;
+  recentFlashIds?: Set<string>;
 }
 
 export function OverviewView({
@@ -35,6 +36,7 @@ export function OverviewView({
   loading,
   onRefresh,
   onNavigate,
+  recentFlashIds,
 }: OverviewViewProps) {
   const { pushToast } = useToast();
   const [verifying, setVerifying] = useState(false);
@@ -589,7 +591,9 @@ export function OverviewView({
                 (overview?.recentAudit ?? []).slice(0, 12).map((entry) => (
                   <tr
                     key={entry.id}
-                    className="transition-colors hover:bg-white/[0.02]"
+                    className={`transition-colors hover:bg-white/[0.02] ${
+                      recentFlashIds?.has(entry.id) ? 'kv-live-row' : ''
+                    }`}
                   >
                     <td
                       className="py-2.5 px-4 font-mono kv-tabular whitespace-nowrap"

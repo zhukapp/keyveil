@@ -17,6 +17,7 @@ import { useToast } from '../components/Toast';
 interface ApprovalsViewProps {
   userRole: UserRole;
   onDataChanged: () => void;
+  liveTick?: number;
 }
 
 const STATUS_FILTERS: Array<{ id: ApprovalStatus | ''; label: string }> = [
@@ -28,7 +29,7 @@ const STATUS_FILTERS: Array<{ id: ApprovalStatus | ''; label: string }> = [
   { id: 'expired', label: 'Expired' },
 ];
 
-export function ApprovalsView({ userRole, onDataChanged }: ApprovalsViewProps) {
+export function ApprovalsView({ userRole, onDataChanged, liveTick = 0 }: ApprovalsViewProps) {
   const { pushToast } = useToast();
   const canDecide = userRole === 'admin' || userRole === 'approver';
 
@@ -38,21 +39,31 @@ export function ApprovalsView({ userRole, onDataChanged }: ApprovalsViewProps) {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const loadApprovals = useCallback(async () => {
-    setLoading(true);
-    try {
-      const list = await api.approvals.list(statusFilter);
-      setApprovals(list);
-    } catch (err) {
-      pushToast(err instanceof ApiError ? err.message : 'Failed to load approvals', 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [statusFilter, pushToast]);
+  const loadApprovals = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!opts?.silent) setLoading(true);
+      try {
+        const list = await api.approvals.list(statusFilter);
+        setApprovals(list);
+      } catch (err) {
+        if (!opts?.silent) {
+          pushToast(err instanceof ApiError ? err.message : 'Failed to load approvals', 'error');
+        }
+      } finally {
+        if (!opts?.silent) setLoading(false);
+      }
+    },
+    [statusFilter, pushToast],
+  );
 
   useEffect(() => {
     void loadApprovals();
   }, [loadApprovals]);
+
+  useEffect(() => {
+    if (liveTick === 0) return;
+    void loadApprovals({ silent: true });
+  }, [liveTick, loadApprovals]);
 
   const handleApprove = async (req: ApprovalRequest, durationMinutes?: number) => {
     setBusyId(req.id);

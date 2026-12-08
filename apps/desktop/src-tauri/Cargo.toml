@@ -21,3 +21,4 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "sync-s
 uuid = { version = "1", features = ["v4"] }
 url = "2"
 chrono = { version = "0.4", features = ["serde"] }
+tokio = { version = "1", features = ["rt", "time"] }

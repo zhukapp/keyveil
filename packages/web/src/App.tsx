@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type {
   DashboardOverview,
+  LiveConnectionStatus,
+  LiveEvent,
   Organization,
   Project,
   SystemState,
@@ -14,6 +16,7 @@ import {
   onTrayToggleKillSwitch,
   type DesktopServerProfile,
 } from './lib/desktop';
+import { subscribeLiveEvents } from './lib/live';
 import { parseCsvList, slugify } from './lib/format';
 import { useTheme } from './lib/theme';
 import { AppShell, type NavSection } from './components/AppShell';
@@ -88,10 +91,19 @@ function KeyveilConsole() {
   const [quickProjEnvs, setQuickProjEnvs] = useState('dev, staging, prod');
   const [creatingQuickProj, setCreatingQuickProj] = useState(false);
 
-  // Live Telemetry
+  // Live Telemetry & Real-Time Stream State
   const [overview, setOverview] = useState<DashboardOverview | null>(null);
   const [system, setSystem] = useState<SystemState | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [liveStatus, setLiveStatus] = useState<LiveConnectionStatus>('disconnected');
+  const [liveTick, setLiveTick] = useState(0);
+  const [latestLiveEvent, setLatestLiveEvent] = useState<LiveEvent | null>(null);
+  const [recentFlashIds, setRecentFlashIds] = useState<Set<string>>(() => new Set());
+
+  const selectedOrgIdRef = useRef(selectedOrgId);
+  selectedOrgIdRef.current = selectedOrgId;
+  const syncDebounceRef = useRef<number | null>(null);
+  const pendingFullSyncRef = useRef(false);
 
   const activeDesktopProfile = useMemo(
     () => desktopProfiles.find((p) => p.id === activeProfileId) ?? null,
@@ -110,6 +122,22 @@ function KeyveilConsole() {
     () => organizations.find((o) => o.id === selectedOrgId) ?? organizations[0] ?? null,
     [organizations, selectedOrgId],
   );
+
+  const markAuditIdFlashing = useCallback((entryId: string) => {
+    setRecentFlashIds((prev) => {
+      const next = new Set(prev);
+      next.add(entryId);
+      return next;
+    });
+    window.setTimeout(() => {
+      setRecentFlashIds((prev) => {
+        if (!prev.has(entryId)) return prev;
+        const next = new Set(prev);
+        next.delete(entryId);
+        return next;
+      });
+    }, 2400);
+  }, []);
 
   const refreshDesktopProfiles = useCallback(async () => {
     if (!desktopMode) return { profiles: [] as DesktopServerProfile[], activeProfileId: null };
@@ -235,8 +263,10 @@ function KeyveilConsole() {
   }, [desktopMode, refreshDesktopProfiles]);
 
   const loadWorkspaceData = useCallback(
-    async (explicitOrgId?: string) => {
-      setRefreshing(true);
+    async (explicitOrgId?: string, opts?: { silent?: boolean }) => {
+      if (!opts?.silent) {
+        setRefreshing(true);
+      }
       try {
         const [orgList, projList, sys] = await Promise.all([
           api.organizations.list(),
@@ -248,12 +278,12 @@ function KeyveilConsole() {
         setAllProjects(projList);
         setSystem(sys);
 
-        const candidateOrgId = explicitOrgId ?? selectedOrgId;
+        const candidateOrgId = explicitOrgId ?? selectedOrgIdRef.current;
         const resolvedOrg =
           orgList.find((o) => o.id === candidateOrgId) ?? orgList[0] ?? null;
         const effectiveOrgId = resolvedOrg?.id ?? '';
 
-        if (effectiveOrgId !== selectedOrgId) {
+        if (effectiveOrgId !== selectedOrgIdRef.current) {
           setSelectedOrgId(effectiveOrgId);
           try {
             localStorage.setItem(STORAGE_ORG_KEY, effectiveOrgId);
@@ -284,16 +314,23 @@ function KeyveilConsole() {
         if (err instanceof ApiError && err.status === 401) {
           return; // Handled cleanly by unauthorized hook
         }
-        pushToast(
-          err instanceof ApiError ? err.message : 'Failed to refresh vault telemetry',
-          'error',
-        );
+        if (!opts?.silent) {
+          pushToast(
+            err instanceof ApiError ? err.message : 'Failed to refresh vault telemetry',
+            'error',
+          );
+        }
       } finally {
-        setRefreshing(false);
+        if (!opts?.silent) {
+          setRefreshing(false);
+        }
       }
     },
-    [selectedOrgId, pushToast],
+    [pushToast],
   );
+
+  const loadWorkspaceDataRef = useRef(loadWorkspaceData);
+  loadWorkspaceDataRef.current = loadWorkspaceData;
 
   // Register 401 session/token expired handler
   useEffect(() => {
@@ -321,15 +358,156 @@ function KeyveilConsole() {
     void loadAuthStatus();
   }, [loadAuthStatus]);
 
-  // Load orgs, projects, overview, and system state once authenticated
+  // Initial workspace load once authenticated
   useEffect(() => {
     if (!user) return;
     void loadWorkspaceData();
-    const timer = window.setInterval(() => {
-      void loadWorkspaceData();
-    }, 30_000);
-    return () => window.clearInterval(timer);
   }, [user, loadWorkspaceData]);
+
+  // Gentle fallback polling: 60s when live SSE connected, 30s if not live
+  useEffect(() => {
+    if (!user) return;
+    const intervalMs = liveStatus === 'live' ? 60_000 : 30_000;
+    const timer = window.setInterval(() => {
+      void loadWorkspaceDataRef.current(undefined, { silent: true });
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [user, liveStatus]);
+
+  // Real-time SSE live event subscription (Browser EventSource or Tauri 2 Rust SSE bridge)
+  useEffect(() => {
+    if (!user) {
+      setLiveStatus('disconnected');
+      return;
+    }
+
+    const unsubscribe = subscribeLiveEvents({
+      onStatus: (status) => {
+        setLiveStatus(status);
+      },
+      onEvent: (event) => {
+        if (event.type === 'connected') {
+          setLiveStatus('live');
+          return;
+        }
+
+        setLatestLiveEvent(event);
+
+        // Instant optimistic kill-switch update (<10ms)
+        if (
+          event.type === 'system.changed' &&
+          typeof event.summary?.globalKillSwitch === 'boolean'
+        ) {
+          const nextKill = event.summary.globalKillSwitch;
+          setSystem((prev) => (prev ? { ...prev, globalKillSwitch: nextKill } : prev));
+          setOverview((prev) =>
+            prev
+              ? { ...prev, system: { ...prev.system, globalKillSwitch: nextKill } }
+              : prev,
+          );
+        }
+
+        // Instant optimistic Overview update for proxy hits (<10ms)
+        if (event.type === 'proxy.hit') {
+          const currentOrgId = selectedOrgIdRef.current;
+          const matchesOrg =
+            !currentOrgId || !event.organizationId || event.organizationId === currentOrgId;
+
+          if (event.auditEntry?.id) {
+            markAuditIdFlashing(event.auditEntry.id);
+          }
+
+          if (matchesOrg) {
+            const decision = event.summary?.decision ?? event.auditEntry?.decision;
+            const redactionsDelta =
+              event.summary?.redactionsCount ?? event.auditEntry?.redactionsCount ?? 0;
+            const tokensDelta =
+              event.summary?.tokensUsed ?? event.auditEntry?.tokensUsed ?? 0;
+
+            const isAllowed = decision === 'allow' || decision === 'redacted';
+            const isDenied =
+              decision === 'deny' ||
+              decision === 'approval_required' ||
+              decision === 'honey_token' ||
+              decision === 'error';
+            const isHoney = decision === 'honey_token';
+            const isApprovalReq = decision === 'approval_required';
+
+            setOverview((prev) => {
+              if (!prev) return prev;
+              let nextRecent = prev.recentAudit;
+              if (event.auditEntry) {
+                const entry = event.auditEntry;
+                const deduped = prev.recentAudit.filter((e) => e.id !== entry.id);
+                nextRecent = [entry, ...deduped].slice(0, 15);
+              }
+              return {
+                ...prev,
+                counts: {
+                  ...prev.counts,
+                  pendingApprovals: prev.counts.pendingApprovals + (isApprovalReq ? 1 : 0),
+                },
+                traffic24h: {
+                  ...prev.traffic24h,
+                  totalRequests: prev.traffic24h.totalRequests + 1,
+                  allowed: prev.traffic24h.allowed + (isAllowed ? 1 : 0),
+                  denied: prev.traffic24h.denied + (isDenied ? 1 : 0),
+                  redactions: prev.traffic24h.redactions + redactionsDelta,
+                  honeyTokenHits: prev.traffic24h.honeyTokenHits + (isHoney ? 1 : 0),
+                  tokensUsed: prev.traffic24h.tokensUsed + (tokensDelta || 0),
+                },
+                recentAudit: nextRecent,
+              };
+            });
+          }
+        }
+
+        // Debounced (~350ms) silent background sync + liveTick for active view
+        if (
+          event.type === 'organization.changed' ||
+          event.type === 'project.changed' ||
+          event.type === 'system.changed'
+        ) {
+          pendingFullSyncRef.current = true;
+        }
+
+        if (syncDebounceRef.current !== null) {
+          window.clearTimeout(syncDebounceRef.current);
+        }
+
+        syncDebounceRef.current = window.setTimeout(() => {
+          syncDebounceRef.current = null;
+          const fullSync = pendingFullSyncRef.current;
+          pendingFullSyncRef.current = false;
+
+          setLiveTick((t) => t + 1);
+
+          if (fullSync) {
+            void loadWorkspaceDataRef.current(undefined, { silent: true });
+          } else {
+            void api.overview
+              .get(selectedOrgIdRef.current || undefined)
+              .then((ov) => {
+                setOverview(ov);
+                if (ov.system) setSystem(ov.system);
+              })
+              .catch(() => {
+                // Silent background refresh ignores transient errors
+              });
+          }
+        }, 350);
+      },
+    });
+
+    return () => {
+      if (syncDebounceRef.current !== null) {
+        window.clearTimeout(syncDebounceRef.current);
+        syncDebounceRef.current = null;
+      }
+      pendingFullSyncRef.current = false;
+      unsubscribe();
+    };
+  }, [user, activeProfileId, markAuditIdFlashing]);
 
   // Sync live connection / Kill Switch / pending approvals status to macOS Menu Bar tray
   useEffect(() => {
@@ -621,6 +799,12 @@ function KeyveilConsole() {
         setShowDesktopManager(true);
       }}
       trayKillSwitchTrigger={trayKillSwitchTrigger}
+      liveStatus={liveStatus}
+      onManualRefresh={() => {
+        void loadWorkspaceData();
+        setLiveTick((t) => t + 1);
+      }}
+      refreshing={refreshing}
     >
       {needsProject ? (
         <div className="py-12 kv-animate-in">
@@ -658,6 +842,7 @@ function KeyveilConsole() {
               loading={refreshing}
               onRefresh={() => loadWorkspaceData()}
               onNavigate={setActiveNav}
+              recentFlashIds={recentFlashIds}
             />
           )}
           {activeNav === 'secrets' && (
@@ -666,6 +851,7 @@ function KeyveilConsole() {
               environment={selectedEnv}
               userRole={user.role}
               onDataChanged={() => void loadWorkspaceData()}
+              liveTick={liveTick}
             />
           )}
           {activeNav === 'routes' && (
@@ -674,6 +860,7 @@ function KeyveilConsole() {
               environment={selectedEnv}
               userRole={user.role}
               onDataChanged={() => void loadWorkspaceData()}
+              liveTick={liveTick}
             />
           )}
           {activeNav === 'agents' && (
@@ -682,15 +869,24 @@ function KeyveilConsole() {
               environment={selectedEnv}
               userRole={user.role}
               onDataChanged={() => void loadWorkspaceData()}
+              liveTick={liveTick}
             />
           )}
           {activeNav === 'approvals' && (
             <ApprovalsView
               userRole={user.role}
               onDataChanged={() => void loadWorkspaceData()}
+              liveTick={liveTick}
             />
           )}
-          {activeNav === 'audit' && <AuditWebhooksView userRole={user.role} />}
+          {activeNav === 'audit' && (
+            <AuditWebhooksView
+              userRole={user.role}
+              liveTick={liveTick}
+              latestLiveEvent={latestLiveEvent}
+              recentFlashIds={recentFlashIds}
+            />
+          )}
           {activeNav === 'migrations' && (
             <MigrationView
               projectId={selectedProjectId}

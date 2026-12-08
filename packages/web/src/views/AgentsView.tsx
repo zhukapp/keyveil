@@ -40,6 +40,7 @@ interface AgentsViewProps {
   environment: string;
   userRole: UserRole;
   onDataChanged: () => void;
+  liveTick?: number;
 }
 
 const AGENT_KINDS: Array<{ id: AgentKind; label: string }> = [
@@ -56,6 +57,7 @@ export function AgentsView({
   environment,
   userRole,
   onDataChanged,
+  liveTick = 0,
 }: AgentsViewProps) {
   const { pushToast } = useToast();
   const isAdmin = userRole === 'admin';
@@ -101,30 +103,40 @@ export function AgentsView({
   const [deletingAgent, setDeletingAgent] = useState(false);
   const [revokingGrantId, setRevokingGrantId] = useState<string | null>(null);
 
-  const loadData = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const [agentList, grantList, routeList, secretList] = await Promise.all([
-        api.agents.list(projectId),
-        api.grants.list(selectedAgentFilter ? { agentId: selectedAgentFilter } : undefined),
-        api.routes.list({ projectId }),
-        api.secrets.list({ projectId }),
-      ]);
-      setAgents(agentList);
-      setGrants(grantList);
-      setRoutes(routeList);
-      setSecrets(secretList);
-    } catch (err) {
-      pushToast(err instanceof ApiError ? err.message : 'Failed to load agents & grants', 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, selectedAgentFilter, pushToast]);
+  const loadData = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!projectId) return;
+      if (!opts?.silent) setLoading(true);
+      try {
+        const [agentList, grantList, routeList, secretList] = await Promise.all([
+          api.agents.list(projectId),
+          api.grants.list(selectedAgentFilter ? { agentId: selectedAgentFilter } : undefined),
+          api.routes.list({ projectId }),
+          api.secrets.list({ projectId }),
+        ]);
+        setAgents(agentList);
+        setGrants(grantList);
+        setRoutes(routeList);
+        setSecrets(secretList);
+      } catch (err) {
+        if (!opts?.silent) {
+          pushToast(err instanceof ApiError ? err.message : 'Failed to load agents & grants', 'error');
+        }
+      } finally {
+        if (!opts?.silent) setLoading(false);
+      }
+    },
+    [projectId, selectedAgentFilter, pushToast],
+  );
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (liveTick === 0) return;
+    void loadData({ silent: true });
+  }, [liveTick, loadData]);
 
   const openCreateAgent = () => {
     setEditingAgent(null);

@@ -5,6 +5,7 @@ import {
   getProviderTemplate,
   type ApprovalStatus,
   type AuditDecision,
+  type AuditLogEntry,
   type AuthStatusResponse,
   type CreateAgentInput,
   type CreateGrantInput,
@@ -14,6 +15,8 @@ import {
   type CreateRouteInput,
   type CreateSecretInput,
   type CreateWebhookInput,
+  type LiveEvent,
+  type LiveEventType,
   type ProxyRoute,
   type RotateSecretInput,
   type SecretAuthType,
@@ -44,6 +47,12 @@ import {
   extractOperatorToken,
   parseJsonBody,
 } from './http-utils.js';
+import {
+  DEFAULT_LIVE_PING_INTERVAL_MS,
+  SSE_PING_FRAME,
+  formatSseFrame,
+  type LiveEventHub,
+} from './live-events.js';
 import type { WebhookDispatcher } from './webhooks.js';
 
 const VALID_ROLES = new Set<UserRole>(['admin', 'secret_writer', 'approver', 'auditor']);
@@ -84,6 +93,8 @@ export interface ControlPlaneOptions {
   trustProxy: boolean;
   trustedProxyHops?: number;
   webhookDispatcher: WebhookDispatcher;
+  liveEvents: LiveEventHub;
+  livePingIntervalMs?: number;
 }
 
 export interface ControlPlaneAuthContext {
@@ -307,6 +318,8 @@ export function createControlPlaneRouter(
     trustProxy,
     trustedProxyHops = 1,
     webhookDispatcher,
+    liveEvents,
+    livePingIntervalMs = DEFAULT_LIVE_PING_INTERVAL_MS,
   } = options;
   const api = new Hono<{ Variables: ControlPlaneVariables }>();
 
@@ -373,8 +386,8 @@ export function createControlPlaneRouter(
       decision?: AuditDecision;
       reason?: string | null;
     },
-  ) => {
-    store.appendAuditLog({
+  ): AuditLogEntry => {
+    return store.appendAuditLog({
       actorType: 'human',
       actorId: auth.user.id,
       actorLabel:
@@ -390,6 +403,25 @@ export function createControlPlaneRouter(
       decision: input.decision ?? 'allow',
       reason: input.reason ?? null,
       sourceIp: getSourceIp(c),
+    });
+  };
+
+  const publishLive = (
+    type: LiveEventType,
+    payload: {
+      organizationId?: string | null;
+      projectId?: string | null;
+      auditEntry?: AuditLogEntry;
+      summary?: LiveEvent['summary'];
+    } = {},
+  ) => {
+    liveEvents.publish({
+      type,
+      timestamp: payload.auditEntry?.timestamp ?? new Date().toISOString(),
+      organizationId: payload.organizationId ?? null,
+      projectId: payload.projectId ?? null,
+      ...(payload.auditEntry ? { auditEntry: payload.auditEntry } : {}),
+      ...(payload.summary ? { summary: payload.summary } : {}),
     });
   };
 
@@ -585,7 +617,9 @@ export function createControlPlaneRouter(
   // Global Control Plane Security Middleware
   // =========================================================================
   api.use('*', async (c, next) => {
-    c.header('Cache-Control', 'no-store');
+    if (c.req.path !== '/api/v1/events/stream') {
+      c.header('Cache-Control', 'no-store');
+    }
     const sourceIp = getSourceIp(c);
 
     // 1. HARD CONTROL-PLANE / DATA-PLANE SPLIT:
@@ -597,7 +631,7 @@ export function createControlPlaneRouter(
         dataPlaneToken.isHoneyPrefix ||
         Boolean(resolved?.grant.isHoneyToken || resolved?.secret.isHoneyToken);
 
-      store.appendAuditLog({
+      const auditEntry = store.appendAuditLog({
         actorType: 'agent',
         actorId: resolved?.agent.id ?? 'unknown-agent-token',
         actorLabel: resolved?.agent.name ?? 'agent-proxy-token',
@@ -614,6 +648,24 @@ export function createControlPlaneRouter(
           ? 'Honey token attempted to access Control Plane endpoint'
           : `Data-plane proxy token (${dataPlaneToken.headerName}) is forbidden on Control Plane endpoints`,
         sourceIp,
+      });
+
+      const resolvedOrgId = resolved
+        ? store.getProjectOrganizationId(resolved.secret.projectId)
+        : null;
+      publishLive('proxy.hit', {
+        organizationId: resolvedOrgId,
+        projectId: resolved?.secret.projectId ?? null,
+        auditEntry,
+        summary: {
+          decision: auditEntry.decision,
+          statusCode: auditEntry.statusCode,
+          targetHost: auditEntry.targetHost,
+          targetPath: auditEntry.targetPath,
+          actorLabel: auditEntry.actorLabel,
+          redactionsCount: auditEntry.redactionsCount,
+          tokensUsed: auditEntry.tokensUsed,
+        },
       });
 
       if (isHoney) {
@@ -775,7 +827,7 @@ export function createControlPlaneRouter(
 
     setSessionCookie(c, result.sessionId);
 
-    store.appendAuditLog({
+    const auditEntry = store.appendAuditLog({
       actorType: 'human',
       actorId: result.user.id,
       actorLabel: result.user.email,
@@ -788,6 +840,16 @@ export function createControlPlaneRouter(
       decision: 'allow',
       reason: `Initial Keyveil admin, organization "${result.organization.name}", and default project initialized`,
       sourceIp: getSourceIp(c),
+    });
+
+    publishLive('organization.changed', {
+      organizationId: result.organization.id,
+      auditEntry,
+    });
+    publishLive('project.changed', {
+      organizationId: result.organization.id,
+      projectId: result.project.id,
+      auditEntry,
     });
 
     return c.json(
@@ -1087,6 +1149,125 @@ export function createControlPlaneRouter(
   });
 
   // =========================================================================
+  // Real-Time Live Events Stream (Server-Sent Events)
+  // =========================================================================
+
+  api.get('/events/stream', (c) => {
+    const auth = requireAuth(c);
+    if (!liveEvents.hasCapacity()) {
+      return c.json(
+        {
+          error: 'Maximum active live event stream subscribers reached',
+          detail: 'Maximum active live event stream subscribers reached; retry later',
+          code: 'TOO_MANY_SUBSCRIBERS',
+        },
+        503,
+      );
+    }
+
+    const encoder = new TextEncoder();
+    const signal = c.req.raw.signal;
+    let closed = false;
+    let unsubscribe: (() => void) | null = null;
+    let pingTimer: ReturnType<typeof setInterval> | null = null;
+    let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      if (pingTimer !== null) {
+        clearInterval(pingTimer);
+        pingTimer = null;
+      }
+      if (unsubscribe) {
+        const fn = unsubscribe;
+        unsubscribe = null;
+        fn();
+      }
+      signal.removeEventListener('abort', cleanup);
+      if (streamController) {
+        const ctrl = streamController;
+        streamController = null;
+        try {
+          ctrl.close();
+        } catch {
+          // Stream controller already closed or errored
+        }
+      }
+    };
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        streamController = controller;
+
+        unsubscribe = liveEvents.subscribe({
+          allowedOrgIds: auth.allowedOrgIds,
+          onEvent: (event) => {
+            if (closed || !streamController) return;
+            try {
+              streamController.enqueue(encoder.encode(formatSseFrame(event)));
+            } catch {
+              cleanup();
+            }
+          },
+          onClose: cleanup,
+        });
+
+        // Immediately emit initial `connected` event frame so clients confirm liveness
+        try {
+          controller.enqueue(
+            encoder.encode(
+              formatSseFrame({
+                type: 'connected',
+                timestamp: new Date().toISOString(),
+              }),
+            ),
+          );
+        } catch {
+          cleanup();
+          return;
+        }
+
+        if (livePingIntervalMs > 0) {
+          pingTimer = setInterval(() => {
+            if (closed || !streamController) {
+              cleanup();
+              return;
+            }
+            try {
+              streamController.enqueue(encoder.encode(SSE_PING_FRAME));
+            } catch {
+              cleanup();
+            }
+          }, livePingIntervalMs);
+          if (typeof pingTimer.unref === 'function') {
+            pingTimer.unref();
+          }
+        }
+
+        if (signal.aborted) {
+          cleanup();
+        } else {
+          signal.addEventListener('abort', cleanup, { once: true });
+        }
+      },
+      cancel() {
+        cleanup();
+      },
+    });
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-cache, no-transform',
+        connection: 'keep-alive',
+        'x-accel-buffering': 'no',
+      },
+    });
+  });
+
+  // =========================================================================
   // System, Key Re-wrapping, Overview, Providers
   // =========================================================================
 
@@ -1132,7 +1313,7 @@ export function createControlPlaneRouter(
     });
 
     const killSwitchChanged = before.globalKillSwitch !== updated.globalKillSwitch;
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: killSwitchChanged ? 'system.kill_switch' : 'system.update',
       resourceType: 'system',
       resourceId: 'system_settings',
@@ -1147,6 +1328,15 @@ export function createControlPlaneRouter(
         actorEmail: auth.user.email,
       });
     }
+
+    publishLive('system.changed', {
+      organizationId: null,
+      projectId: null,
+      auditEntry,
+      summary: {
+        globalKillSwitch: updated.globalKillSwitch,
+      },
+    });
 
     return c.json(updated);
   });
@@ -1178,11 +1368,20 @@ export function createControlPlaneRouter(
       );
     }
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'system.rewrap_keys',
       resourceType: 'system',
       resourceId: 'master_key_ring',
       reason: `Re-wrapped ${result.rewrappedCount} project DEK(s) and ${result.rewrappedWebhooks} webhook secret(s) to key version ${result.targetKeyVersion}`,
+    });
+
+    publishLive('system.changed', {
+      organizationId: null,
+      projectId: null,
+      auditEntry,
+      summary: {
+        globalKillSwitch: store.getSystemState().globalKillSwitch,
+      },
     });
 
     return c.json({
@@ -1235,12 +1434,17 @@ export function createControlPlaneRouter(
       description: body.description,
     });
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'organization.create',
       resourceType: 'organization',
       resourceId: organization.id,
       statusCode: 201,
       reason: `Created organization "${organization.name}" (${organization.slug})`,
+    });
+
+    publishLive('organization.changed', {
+      organizationId: organization.id,
+      auditEntry,
     });
 
     return c.json({ organization }, 201);
@@ -1256,10 +1460,15 @@ export function createControlPlaneRouter(
       ...(body.description !== undefined ? { description: String(body.description) } : {}),
     });
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'organization.update',
       resourceType: 'organization',
       resourceId: organization.id,
+    });
+
+    publishLive('organization.changed', {
+      organizationId: organization.id,
+      auditEntry,
     });
 
     return c.json({ organization });
@@ -1277,10 +1486,15 @@ export function createControlPlaneRouter(
     );
     store.deleteOrganization(id);
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'organization.delete',
       resourceType: 'organization',
       resourceId: id,
+    });
+
+    publishLive('organization.changed', {
+      organizationId: id,
+      auditEntry,
     });
 
     return c.json({ ok: true });
@@ -1338,11 +1552,17 @@ export function createControlPlaneRouter(
       environments: Array.isArray(body.environments) ? body.environments : undefined,
     });
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'project.create',
       resourceType: 'project',
       resourceId: project.id,
       statusCode: 201,
+    });
+
+    publishLive('project.changed', {
+      organizationId: project.organizationId,
+      projectId: project.id,
+      auditEntry,
     });
 
     return c.json({ project }, 201);
@@ -1368,10 +1588,16 @@ export function createControlPlaneRouter(
       throw new KeyveilError(`Project "${id}" not found`, 'PROJECT_NOT_FOUND', 404);
     }
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'project.update',
       resourceType: 'project',
       resourceId: project.id,
+    });
+
+    publishLive('project.changed', {
+      organizationId: project.organizationId,
+      projectId: project.id,
+      auditEntry,
     });
 
     return c.json({ project });
@@ -1381,15 +1607,22 @@ export function createControlPlaneRouter(
     const auth = requireRoles(c, ['admin']);
     const id = c.req.param('id');
     assertProjectAllowed(c, auth, id);
+    const orgId = store.getProjectOrganizationId(id);
     const deleted = store.deleteProject(id);
     if (!deleted) {
       throw new KeyveilError(`Project "${id}" not found`, 'PROJECT_NOT_FOUND', 404);
     }
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'project.delete',
       resourceType: 'project',
       resourceId: id,
+    });
+
+    publishLive('project.changed', {
+      organizationId: orgId,
+      projectId: id,
+      auditEntry,
     });
 
     return c.json({ ok: true });
@@ -1524,13 +1757,27 @@ export function createControlPlaneRouter(
 
     const sanitizedEnv = generateSanitizedEnv(sanitizedItems, publicBaseUrl);
 
-    auditHuman(c, auth, {
+    const orgId = store.getProjectOrganizationId(projectId);
+    const auditEntry = auditHuman(c, auth, {
       action: 'secret.import_env',
       resourceType: 'secret',
       resourceId: projectId,
       statusCode: 201,
       reason: `Imported ${imported.length} secret(s) into ${environment}`,
     });
+
+    publishLive('secret.changed', {
+      organizationId: orgId,
+      projectId,
+      auditEntry,
+    });
+    if (routes.length > 0) {
+      publishLive('route.changed', {
+        organizationId: orgId,
+        projectId,
+        auditEntry,
+      });
+    }
 
     return c.json({ imported, routes, sanitizedEnv }, 201);
   });
@@ -1559,13 +1806,27 @@ export function createControlPlaneRouter(
 
     const result = store.createSecret(body, auth.user.id, publicBaseUrl);
 
-    auditHuman(c, auth, {
+    const orgId = store.getProjectOrganizationId(result.secret.projectId);
+    const auditEntry = auditHuman(c, auth, {
       action: 'secret.create',
       resourceType: 'secret',
       resourceId: result.secret.id,
       statusCode: 201,
       reason: `Created write-only secret "${result.secret.alias}" (${result.secret.authType})`,
     });
+
+    publishLive('secret.changed', {
+      organizationId: orgId,
+      projectId: result.secret.projectId,
+      auditEntry,
+    });
+    if (result.route) {
+      publishLive('route.changed', {
+        organizationId: orgId,
+        projectId: result.secret.projectId,
+        auditEntry,
+      });
+    }
 
     return c.json(result, 201);
   });
@@ -1612,10 +1873,16 @@ export function createControlPlaneRouter(
       throw new KeyveilError(`Secret "${id}" not found`, 'SECRET_NOT_FOUND', 404);
     }
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'secret.update',
       resourceType: 'secret',
       resourceId: secret.id,
+    });
+
+    publishLive('secret.changed', {
+      organizationId: store.getProjectOrganizationId(secret.projectId),
+      projectId: secret.projectId,
+      auditEntry,
     });
 
     return c.json({ secret });
@@ -1630,7 +1897,7 @@ export function createControlPlaneRouter(
 
     const secret = store.rotateSecret(id, body, auth.user.id);
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'secret.rotate',
       resourceType: 'secret',
       resourceId: secret.id,
@@ -1642,6 +1909,12 @@ export function createControlPlaneRouter(
       secretAlias: secret.alias,
       version: secret.currentVersion,
       actorEmail: auth.user.email,
+    });
+
+    publishLive('secret.changed', {
+      organizationId: store.getProjectOrganizationId(secret.projectId),
+      projectId: secret.projectId,
+      auditEntry,
     });
 
     return c.json({ secret });
@@ -1659,7 +1932,7 @@ export function createControlPlaneRouter(
 
     const secret = store.rollbackSecret(id, version, auth.user.id, body.note);
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'secret.rollback',
       resourceType: 'secret',
       resourceId: secret.id,
@@ -1674,6 +1947,12 @@ export function createControlPlaneRouter(
       actorEmail: auth.user.email,
     });
 
+    publishLive('secret.changed', {
+      organizationId: store.getProjectOrganizationId(secret.projectId),
+      projectId: secret.projectId,
+      auditEntry,
+    });
+
     return c.json({ secret });
   });
 
@@ -1681,15 +1960,23 @@ export function createControlPlaneRouter(
     const auth = requireRoles(c, ['admin']);
     const id = c.req.param('id');
     assertSecretAllowed(c, auth, id);
+    const existing = store.getSecret(id);
+    const orgId = store.getSecretOrganizationId(id);
     const deleted = store.deleteSecret(id);
     if (!deleted) {
       throw new KeyveilError(`Secret "${id}" not found`, 'SECRET_NOT_FOUND', 404);
     }
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'secret.delete',
       resourceType: 'secret',
       resourceId: id,
+    });
+
+    publishLive('secret.changed', {
+      organizationId: orgId,
+      projectId: existing?.projectId ?? null,
+      auditEntry,
     });
 
     return c.json({ ok: true });
@@ -1780,12 +2067,18 @@ export function createControlPlaneRouter(
 
     const route = store.createRoute(body);
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'route.create',
       resourceType: 'route',
       resourceId: route.id,
       statusCode: 201,
       reason: `Created proxy route "/r/${route.slug}"`,
+    });
+
+    publishLive('route.changed', {
+      organizationId: store.getProjectOrganizationId(route.projectId),
+      projectId: route.projectId,
+      auditEntry,
     });
 
     return c.json({ route }, 201);
@@ -1862,10 +2155,16 @@ export function createControlPlaneRouter(
       throw new KeyveilError(`Route "${id}" not found`, 'ROUTE_NOT_FOUND', 404);
     }
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'route.update',
       resourceType: 'route',
       resourceId: route.id,
+    });
+
+    publishLive('route.changed', {
+      organizationId: store.getProjectOrganizationId(route.projectId),
+      projectId: route.projectId,
+      auditEntry,
     });
 
     return c.json({ route });
@@ -1875,15 +2174,23 @@ export function createControlPlaneRouter(
     const auth = requireRoles(c, ['admin']);
     const id = c.req.param('id');
     assertRouteAllowed(c, auth, id);
+    const existing = store.getRoute(id);
+    const orgId = store.getRouteOrganizationId(id);
     const deleted = store.deleteRoute(id);
     if (!deleted) {
       throw new KeyveilError(`Route "${id}" not found`, 'ROUTE_NOT_FOUND', 404);
     }
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'route.delete',
       resourceType: 'route',
       resourceId: id,
+    });
+
+    publishLive('route.changed', {
+      organizationId: orgId,
+      projectId: existing?.projectId ?? null,
+      auditEntry,
     });
 
     return c.json({ ok: true });
@@ -1917,12 +2224,18 @@ export function createControlPlaneRouter(
 
     const agent = store.createAgent(body);
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'agent.create',
       resourceType: 'agent',
       resourceId: agent.id,
       statusCode: 201,
       reason: `Created agent identity "${agent.name}"`,
+    });
+
+    publishLive('agent.changed', {
+      organizationId: store.getProjectOrganizationId(agent.projectId),
+      projectId: agent.projectId,
+      auditEntry,
     });
 
     return c.json({ agent }, 201);
@@ -1943,13 +2256,19 @@ export function createControlPlaneRouter(
     }
 
     const killSwitchChanged = before.killSwitch !== agent.killSwitch;
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: killSwitchChanged ? 'agent.kill_switch' : 'agent.update',
       resourceType: 'agent',
       resourceId: agent.id,
       reason: killSwitchChanged
         ? `Agent "${agent.name}" kill switch set to ${agent.killSwitch ? 'ACTIVE' : 'OFF'}`
         : `Updated agent "${agent.name}"`,
+    });
+
+    publishLive('agent.changed', {
+      organizationId: store.getProjectOrganizationId(agent.projectId),
+      projectId: agent.projectId,
+      auditEntry,
     });
 
     return c.json({ agent });
@@ -1959,15 +2278,23 @@ export function createControlPlaneRouter(
     const auth = requireRoles(c, ['admin']);
     const id = c.req.param('id');
     assertAgentAllowed(c, auth, id);
+    const existing = store.getAgent(id);
+    const orgId = store.getAgentOrganizationId(id);
     const deleted = store.deleteAgent(id);
     if (!deleted) {
       throw new KeyveilError(`Agent "${id}" not found`, 'AGENT_NOT_FOUND', 404);
     }
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'agent.delete',
       resourceType: 'agent',
       resourceId: id,
+    });
+
+    publishLive('agent.changed', {
+      organizationId: orgId,
+      projectId: existing?.projectId ?? null,
+      auditEntry,
     });
 
     return c.json({ ok: true });
@@ -2007,7 +2334,7 @@ export function createControlPlaneRouter(
 
     const created = store.createGrant(body, publicBaseUrl);
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'grant.create',
       resourceType: 'grant',
       resourceId: created.grant.id,
@@ -2015,6 +2342,15 @@ export function createControlPlaneRouter(
       reason: created.grant.isHoneyToken
         ? `Minted honey token grant (${created.grant.tokenPrefix}...)`
         : `Minted grant (${created.grant.tokenPrefix}...) for agent ${created.grant.agentId}`,
+    });
+
+    const grantSecret = store.getSecret(created.grant.secretId);
+    publishLive('grant.changed', {
+      organizationId:
+        store.getSecretOrganizationId(created.grant.secretId) ??
+        store.getAgentOrganizationId(created.grant.agentId),
+      projectId: grantSecret?.projectId ?? null,
+      auditEntry,
     });
 
     return c.json(created, 201);
@@ -2029,11 +2365,20 @@ export function createControlPlaneRouter(
       throw new KeyveilError(`Grant "${id}" not found`, 'GRANT_NOT_FOUND', 404);
     }
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'grant.revoke',
       resourceType: 'grant',
       resourceId: grant.id,
       reason: `Revoked grant (${grant.tokenPrefix}...)`,
+    });
+
+    const grantSecret = store.getSecret(grant.secretId);
+    publishLive('grant.changed', {
+      organizationId:
+        store.getSecretOrganizationId(grant.secretId) ??
+        store.getAgentOrganizationId(grant.agentId),
+      projectId: grantSecret?.projectId ?? null,
+      auditEntry,
     });
 
     return c.json({ grant });
@@ -2085,7 +2430,7 @@ export function createControlPlaneRouter(
       throw new KeyveilError(`Approval "${id}" not found`, 'APPROVAL_NOT_FOUND', 404);
     }
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'approval.approve',
       resourceType: 'approval',
       resourceId: approval.id,
@@ -2105,6 +2450,15 @@ export function createControlPlaneRouter(
       grantDurationMinutes: approval.grantDurationMinutes,
     });
 
+    const approvalSecret = store.getSecret(approval.secretId);
+    publishLive('approval.changed', {
+      organizationId:
+        store.getSecretOrganizationId(approval.secretId) ??
+        store.getAgentOrganizationId(approval.agentId),
+      projectId: approvalSecret?.projectId ?? null,
+      auditEntry,
+    });
+
     return c.json({ approval });
   });
 
@@ -2119,7 +2473,7 @@ export function createControlPlaneRouter(
       throw new KeyveilError(`Approval "${id}" not found`, 'APPROVAL_NOT_FOUND', 404);
     }
 
-    auditHuman(c, auth, {
+    const auditEntry = auditHuman(c, auth, {
       action: 'approval.deny',
       resourceType: 'approval',
       resourceId: approval.id,
@@ -2134,6 +2488,15 @@ export function createControlPlaneRouter(
       agentName: approval.agentName,
       method: approval.method,
       targetUrl: approval.targetUrl,
+    });
+
+    const approvalSecret = store.getSecret(approval.secretId);
+    publishLive('approval.changed', {
+      organizationId:
+        store.getSecretOrganizationId(approval.secretId) ??
+        store.getAgentOrganizationId(approval.agentId),
+      projectId: approvalSecret?.projectId ?? null,
+      auditEntry,
     });
 
     return c.json({ approval });

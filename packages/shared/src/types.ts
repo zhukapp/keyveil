@@ -591,3 +591,36 @@ export interface ProviderTemplate {
   routeSlug: string;
   docsHint: string;
 }
+
+export type LiveConnectionStatus = 'live' | 'reconnecting' | 'disconnected';
+
+export type LiveEventType =
+  | 'connected'
+  | 'proxy.hit'
+  | 'secret.changed'
+  | 'route.changed'
+  | 'agent.changed'
+  | 'grant.changed'
+  | 'approval.changed'
+  | 'organization.changed'
+  | 'project.changed'
+  | 'system.changed';
+
+/** Metadata-only real-time SSE event pushed by GET /api/v1/events/stream. Plaintext secrets are NEVER included. */
+export interface LiveEvent {
+  type: LiveEventType;
+  timestamp: string;
+  organizationId?: string | null;
+  projectId?: string | null;
+  auditEntry?: AuditLogEntry;
+  summary?: {
+    decision?: AuditDecision;
+    statusCode?: number | null;
+    targetHost?: string | null;
+    targetPath?: string | null;
+    actorLabel?: string;
+    redactionsCount?: number;
+    tokensUsed?: number | null;
+    globalKillSwitch?: boolean;
+  };
+}

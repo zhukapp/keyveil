@@ -1,5 +1,6 @@
 pub mod http_bridge;
 pub mod keychain;
+pub mod live_stream;
 pub mod profiles;
 pub mod tray;
 
@@ -13,6 +14,7 @@ use crate::http_bridge::{
     TestConnectionResponse,
 };
 use crate::keychain::{OsKeychainStore, TokenStore};
+use crate::live_stream::LiveStreamState;
 use crate::profiles::{
     DesktopServerProfile, ListProfilesResponse, ProfileStore, SaveProfileInput,
 };
@@ -25,7 +27,7 @@ pub struct OkResponse {
 }
 
 pub struct AppState {
-    pub profiles: ProfileStore,
+    pub profiles: Arc<ProfileStore>,
     pub token_store: Arc<dyn TokenStore>,
     pub http_bridge: HttpBridge,
 }
@@ -38,24 +40,52 @@ async fn list_profiles(state: State<'_, AppState>) -> Result<ListProfilesRespons
 #[tauri::command]
 async fn save_profile(
     input: SaveProfileInput,
+    app: AppHandle,
     state: State<'_, AppState>,
+    live_stream: State<'_, LiveStreamState>,
 ) -> Result<DesktopServerProfile, String> {
-    state
+    let saved = state
         .profiles
-        .save_profile(input, state.token_store.as_ref())
+        .save_profile(input, state.token_store.as_ref())?;
+    if live_stream.is_active() {
+        live_stream.start(&app, Arc::clone(&state.profiles), Arc::clone(&state.token_store))?;
+    }
+    Ok(saved)
 }
 
 #[tauri::command]
-async fn delete_profile(id: String, state: State<'_, AppState>) -> Result<OkResponse, String> {
+async fn delete_profile(
+    id: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    live_stream: State<'_, LiveStreamState>,
+) -> Result<OkResponse, String> {
+    let was_active = state
+        .profiles
+        .list()?
+        .active_profile_id
+        .as_deref()
+        == Some(id.trim());
     state
         .profiles
         .delete_profile(&id, state.token_store.as_ref())?;
+    if was_active {
+        live_stream.stop(&app)?;
+    }
     Ok(OkResponse { ok: true })
 }
 
 #[tauri::command]
-async fn set_active_profile(id: String, state: State<'_, AppState>) -> Result<OkResponse, String> {
+async fn set_active_profile(
+    id: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    live_stream: State<'_, LiveStreamState>,
+) -> Result<OkResponse, String> {
     state.profiles.set_active_profile(&id)?;
+    if live_stream.is_active() {
+        live_stream.start(&app, Arc::clone(&state.profiles), Arc::clone(&state.token_store))?;
+    }
     Ok(OkResponse { ok: true })
 }
 
@@ -77,7 +107,7 @@ async fn keyveil_request(
 ) -> Result<KeyveilRequestResponse, String> {
     state
         .http_bridge
-        .keyveil_request(input, &state.profiles, state.token_store.as_ref())
+        .keyveil_request(input, state.profiles.as_ref(), state.token_store.as_ref())
         .await
 }
 
@@ -91,21 +121,43 @@ async fn update_tray_status(
     Ok(OkResponse { ok: true })
 }
 
+#[tauri::command]
+async fn start_live_stream(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    live_stream: State<'_, LiveStreamState>,
+) -> Result<OkResponse, String> {
+    live_stream.start(&app, Arc::clone(&state.profiles), Arc::clone(&state.token_store))?;
+    Ok(OkResponse { ok: true })
+}
+
+#[tauri::command]
+async fn stop_live_stream(
+    app: AppHandle,
+    live_stream: State<'_, LiveStreamState>,
+) -> Result<OkResponse, String> {
+    live_stream.stop(&app)?;
+    Ok(OkResponse { ok: true })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let app_data_dir = app.path().app_data_dir()?;
-            let profiles = ProfileStore::load(&app_data_dir)
-                .map_err(std::io::Error::other)?;
+            let profiles = Arc::new(
+                ProfileStore::load(&app_data_dir).map_err(std::io::Error::other)?,
+            );
             let http_bridge = HttpBridge::new().map_err(std::io::Error::other)?;
             let token_store: Arc<dyn TokenStore> = Arc::new(OsKeychainStore::new());
+            let live_stream = LiveStreamState::new().map_err(std::io::Error::other)?;
 
             app.manage(AppState {
                 profiles,
                 token_store,
                 http_bridge,
             });
+            app.manage(live_stream);
 
             let tray_state = setup_tray(app)?;
             app.manage(tray_state);
@@ -120,6 +172,8 @@ pub fn run() {
             test_connection,
             keyveil_request,
             update_tray_status,
+            start_live_stream,
+            stop_live_stream,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Keyveil Desktop");

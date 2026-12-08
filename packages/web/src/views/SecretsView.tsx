@@ -48,6 +48,7 @@ interface SecretsViewProps {
   environment: string;
   userRole: UserRole;
   onDataChanged: () => void;
+  liveTick?: number;
 }
 
 const AUTH_TYPES: Array<{ id: SecretAuthType; label: string }> = [
@@ -89,6 +90,7 @@ export function SecretsView({
   environment,
   userRole,
   onDataChanged,
+  liveTick = 0,
 }: SecretsViewProps) {
   const { pushToast } = useToast();
   const canWrite = userRole === 'admin' || userRole === 'secret_writer';
@@ -159,28 +161,50 @@ export function SecretsView({
   const [deleteTarget, setDeleteTarget] = useState<SecretMetadata | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const loadSecrets = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const list = await api.secrets.list({
-        projectId,
-        environment: allEnvs ? undefined : environment,
-        folder: folderFilter || undefined,
-        tag: tagFilter || undefined,
-        q: search.trim() || undefined,
-      });
-      setSecrets(list);
-    } catch (err) {
-      pushToast(err instanceof ApiError ? err.message : 'Failed to load secrets', 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, environment, allEnvs, folderFilter, tagFilter, search, pushToast]);
+  const loadSecrets = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!projectId) return;
+      if (!opts?.silent) setLoading(true);
+      try {
+        const list = await api.secrets.list({
+          projectId,
+          environment: allEnvs ? undefined : environment,
+          folder: folderFilter || undefined,
+          tag: tagFilter || undefined,
+          q: search.trim() || undefined,
+        });
+        setSecrets(list);
+      } catch (err) {
+        if (!opts?.silent) {
+          pushToast(err instanceof ApiError ? err.message : 'Failed to load secrets', 'error');
+        }
+      } finally {
+        if (!opts?.silent) setLoading(false);
+      }
+    },
+    [projectId, environment, allEnvs, folderFilter, tagFilter, search, pushToast],
+  );
 
   useEffect(() => {
     void loadSecrets();
   }, [loadSecrets]);
+
+  // Silent in-place refresh on live SSE events (preserving open modals/drawers)
+  useEffect(() => {
+    if (liveTick === 0) return;
+    void loadSecrets({ silent: true });
+    if (activeSecretId) {
+      void api.secrets
+        .get(activeSecretId)
+        .then((res) => {
+          setDetailSecret(res.secret);
+          setDetailVersions(res.versions);
+        })
+        .catch(() => {
+          // Ignore transient silent refresh errors
+        });
+    }
+  }, [liveTick, loadSecrets, activeSecretId]);
 
   useEffect(() => {
     api.providers

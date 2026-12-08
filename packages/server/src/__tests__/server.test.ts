@@ -10,6 +10,7 @@ import {
   type CreateGrantResponse,
   type CreateOperatorTokenResponse,
   type DashboardOverview,
+  type LiveEvent,
   type OperatorToken,
   type Organization,
   type Project,
@@ -57,6 +58,75 @@ function extractSessionCookie(res: Response): string {
     throw new Error(`Expected keyveil_session cookie in Set-Cookie header, got: "${setCookie}"`);
   }
   return `keyveil_session=${match[1]}`;
+}
+
+function createSseReader(res: Response) {
+  if (!res.body) {
+    throw new Error('Expected SSE response to have a readable body');
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  const queued: LiveEvent[] = [];
+
+  const pump = async (): Promise<boolean> => {
+    const { done, value } = await reader.read();
+    if (done) return false;
+    buffer += decoder.decode(value, { stream: true });
+    let idx: number;
+    while ((idx = buffer.indexOf('\n\n')) !== -1) {
+      const frame = buffer.slice(0, idx);
+      buffer = buffer.slice(idx + 2);
+      const dataLines = frame
+        .split('\n')
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trimStart());
+      if (dataLines.length > 0) {
+        queued.push(JSON.parse(dataLines.join('\n')) as LiveEvent);
+      }
+    }
+    return true;
+  };
+
+  return {
+    async nextEvent(timeoutMs = 3000): Promise<LiveEvent> {
+      if (queued.length > 0) {
+        return queued.shift()!;
+      }
+      const deadline = Date.now() + timeoutMs;
+      while (queued.length === 0) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
+          throw new Error(`Timed out waiting for SSE event after ${timeoutMs}ms`);
+        }
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const ok = await Promise.race([
+            pump(),
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(
+                () => reject(new Error(`Timed out waiting for SSE event after ${timeoutMs}ms`)),
+                remaining,
+              );
+            }),
+          ]);
+          if (!ok && queued.length === 0) {
+            throw new Error('SSE stream closed before next event arrived');
+          }
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      }
+      return queued.shift()!;
+    },
+    async close() {
+      try {
+        await reader.cancel();
+      } catch {
+        // Ignore
+      }
+    },
+  };
 }
 
 function makeSessionClient(
@@ -2407,5 +2477,271 @@ describe('Keyveil Server — End-to-End Security & Integration Suite', () => {
     );
     expect(chain.valid).toBe(true);
     expect(chain.brokenAtSeq).toBeNull();
+  });
+
+  it('18. streams real-time SSE events (/api/v1/events/stream) with auth enforcement, live proxy.hit & system.changed delivery, strict org isolation, and subscriber cap', async () => {
+    // Mint a fresh active grant for live proxy hit testing
+    const liveGrant = await readJson<CreateGrantResponse>(
+      await adminSession.request('/api/v1/grants', {
+        method: 'POST',
+        body: { agentId: primaryAgent.id, routeId: openaiRoute.id, secretId: openaiSecret.id },
+      }),
+    );
+
+    // 1. Auth & Hard Control-Plane / Data-Plane Split checks on /api/v1/events/stream
+    const unauthSse = await bundle.app.request('/api/v1/events/stream');
+    expect(unauthSse.status).toBe(401);
+    expect((await readJson(unauthSse)).code).toBe('UNAUTHORIZED');
+
+    const kvpSseBearer = await bundle.app.request('/api/v1/events/stream', {
+      headers: { authorization: `Bearer ${liveGrant.token}` },
+    });
+    expect(kvpSseBearer.status).toBe(403);
+    expect((await readJson(kvpSseBearer)).code).toBe('CONTROL_PLANE_TOKEN_FORBIDDEN');
+
+    const kvpSseHeader = await bundle.app.request('/api/v1/events/stream', {
+      headers: { [KEYVEIL_HEADERS.TOKEN]: liveGrant.token },
+    });
+    expect(kvpSseHeader.status).toBe(403);
+    expect((await readJson(kvpSseHeader)).code).toBe('CONTROL_PLANE_TOKEN_FORBIDDEN');
+
+    const honeySse = await bundle.app.request('/api/v1/events/stream', {
+      headers: { authorization: 'Bearer kvp_honey_0000111122223333' },
+    });
+    expect(honeySse.status).toBe(403);
+    expect((await readJson(honeySse)).code).toBe('HONEY_TOKEN_TRIGGERED');
+
+    const invalidKvoSse = await bundle.app.request('/api/v1/events/stream', {
+      headers: { authorization: 'Bearer kvo_invalid_token_12345' },
+    });
+    expect(invalidKvoSse.status).toBe(401);
+    expect((await readJson(invalidKvoSse)).code).toBe('INVALID_OPERATOR_TOKEN');
+
+    // 2. Authenticated browser session SSE stream receives immediate `connected`, live `proxy.hit`, and `system.changed`
+    const sessionAbort = new AbortController();
+    const sessionSseRes = await bundle.app.request(
+      new Request('http://localhost/api/v1/events/stream', {
+        headers: { cookie: adminSession.cookie },
+        signal: sessionAbort.signal,
+      }),
+    );
+    expect(sessionSseRes.status).toBe(200);
+    expect(sessionSseRes.headers.get('content-type')).toContain('text/event-stream');
+    expect(sessionSseRes.headers.get('cache-control')).toBe('no-cache, no-transform');
+    expect(sessionSseRes.headers.get('x-accel-buffering')).toBe('no');
+    expect(bundle.liveEvents.subscriberCount).toBe(1);
+
+    const sessionSse = createSseReader(sessionSseRes);
+    try {
+      const firstEvent = await sessionSse.nextEvent();
+      expect(firstEvent.type).toBe('connected');
+      expect(typeof firstEvent.timestamp).toBe('string');
+
+      // Fire a real proxy hit on /r/openai/v1/echo
+      const proxyRes = await bundle.app.request('/r/openai/v1/echo', {
+        headers: { [KEYVEIL_HEADERS.TOKEN]: liveGrant.token },
+      });
+      expect(proxyRes.status).toBe(200);
+
+      const hitEvent = await sessionSse.nextEvent();
+      expect(hitEvent.type).toBe('proxy.hit');
+      expect(hitEvent.organizationId).toBe(defaultOrganizationId);
+      expect(hitEvent.projectId).toBe(defaultProjectId);
+      expect(hitEvent.auditEntry).toBeTruthy();
+      expect(hitEvent.auditEntry?.decision).toBe('allow');
+      expect(hitEvent.auditEntry?.statusCode).toBe(200);
+      expect(hitEvent.summary).toMatchObject({
+        decision: 'allow',
+        statusCode: 200,
+        targetHost: upstreamHost,
+        targetPath: '/v1/echo',
+        actorLabel: primaryAgent.name,
+        redactionsCount: 0,
+      });
+      // Zero plaintext leakage invariant on live events!
+      expect(JSON.stringify(hitEvent)).not.toContain(realOpenAiKey);
+
+      // Toggle globalKillSwitch on and off -> receives system.changed with globalKillSwitch summary
+      const ksOn = await adminSession.request('/api/v1/system', {
+        method: 'PATCH',
+        body: { globalKillSwitch: true },
+      });
+      expect(ksOn.status).toBe(200);
+      const ksOnEvent = await sessionSse.nextEvent();
+      expect(ksOnEvent.type).toBe('system.changed');
+      expect(ksOnEvent.organizationId).toBeNull();
+      expect(ksOnEvent.summary?.globalKillSwitch).toBe(true);
+
+      const ksOff = await adminSession.request('/api/v1/system', {
+        method: 'PATCH',
+        body: { globalKillSwitch: false },
+      });
+      expect(ksOff.status).toBe(200);
+      const ksOffEvent = await sessionSse.nextEvent();
+      expect(ksOffEvent.type).toBe('system.changed');
+      expect(ksOffEvent.summary?.globalKillSwitch).toBe(false);
+    } finally {
+      sessionAbort.abort();
+      await sessionSse.close();
+    }
+    expect(bundle.liveEvents.subscriberCount).toBe(0);
+
+    // 3. Strict Org Isolation for org-scoped `kvo_...` SSE stream
+    const orgA = (
+      await readJson<{ organization: Organization }>(
+        await adminSession.request('/api/v1/organizations', {
+          method: 'POST',
+          body: { name: 'Live Stream Org A', slug: 'live-org-a' },
+        }),
+      )
+    ).organization;
+    const orgB = (
+      await readJson<{ organization: Organization }>(
+        await adminSession.request('/api/v1/organizations', {
+          method: 'POST',
+          body: { name: 'Live Stream Org B', slug: 'live-org-b' },
+        }),
+      )
+    ).organization;
+
+    const scopedOpA = await readJson<CreateOperatorTokenResponse>(
+      await adminSession.request('/api/v1/operator-tokens', {
+        method: 'POST',
+        body: { name: 'Live SSE Org A Only', allowedOrgIds: [orgA.id] },
+      }),
+    );
+
+    const scopedAbort = new AbortController();
+    const scopedSseRes = await bundle.app.request(
+      new Request('http://localhost/api/v1/events/stream', {
+        headers: { authorization: `Bearer ${scopedOpA.token}` },
+        signal: scopedAbort.signal,
+      }),
+    );
+    expect(scopedSseRes.status).toBe(200);
+    const scopedSse = createSseReader(scopedSseRes);
+    try {
+      const connected = await scopedSse.nextEvent();
+      expect(connected.type).toBe('connected');
+
+      // Mutate Org B (project + secret) AND global system state — NONE of these may reach Org A's stream!
+      const orgBProj = (
+        await readJson<{ project: Project }>(
+          await adminSession.request('/api/v1/projects', {
+            method: 'POST',
+            body: { organizationId: orgB.id, name: 'Org B Secret Project', slug: 'org-b-proj' },
+          }),
+        )
+      ).project;
+      const orgBSec = await adminSession.request('/api/v1/secrets', {
+        method: 'POST',
+        body: {
+          projectId: orgBProj.id,
+          environment: 'prod',
+          name: 'Org B Private Key',
+          alias: 'org-b-private-key',
+          provider: 'openai',
+          authType: 'bearer',
+          payload: { type: 'bearer', token: 'sk-org-b-super-secret-value-111' },
+          allowedHosts: ['api.openai.com'],
+        },
+      });
+      expect(orgBSec.status).toBe(201);
+
+      const sysUpdate = await adminSession.request('/api/v1/system', {
+        method: 'PATCH',
+        body: { defaultRateLimitRpm: 120 },
+      });
+      expect(sysUpdate.status).toBe(200);
+
+      // Now mutate Org A — this MUST be the very next event delivered to Org A's stream!
+      const orgAProj = (
+        await readJson<{ project: Project }>(
+          await adminSession.request('/api/v1/projects', {
+            method: 'POST',
+            body: { organizationId: orgA.id, name: 'Org A Visible Project', slug: 'org-a-proj' },
+          }),
+        )
+      ).project;
+
+      const nextScopedEvent = await scopedSse.nextEvent();
+      expect(nextScopedEvent.type).toBe('project.changed');
+      expect(nextScopedEvent.organizationId).toBe(orgA.id);
+      expect(nextScopedEvent.projectId).toBe(orgAProj.id);
+      expect(JSON.stringify(nextScopedEvent)).not.toContain(orgB.id);
+      expect(JSON.stringify(nextScopedEvent)).not.toContain('sk-org-b-super-secret-value-111');
+    } finally {
+      scopedAbort.abort();
+      await scopedSse.close();
+    }
+    expect(bundle.liveEvents.subscriberCount).toBe(0);
+
+    // Also verify X-Keyveil-Operator-Token header works for /api/v1/events/stream
+    const headerOpAbort = new AbortController();
+    const headerOpRes = await bundle.app.request(
+      new Request('http://localhost/api/v1/events/stream', {
+        headers: { [KEYVEIL_HEADERS.OPERATOR_TOKEN]: scopedOpA.token },
+        signal: headerOpAbort.signal,
+      }),
+    );
+    expect(headerOpRes.status).toBe(200);
+    const headerOpSse = createSseReader(headerOpRes);
+    try {
+      expect((await headerOpSse.nextEvent()).type).toBe('connected');
+    } finally {
+      headerOpAbort.abort();
+      await headerOpSse.close();
+    }
+
+    // 4. Subscriber Capacity Cap (`503 TOO_MANY_SUBSCRIBERS`) and clean release on abort/closeAll
+    const cappedBundle = createKeyveilApp({
+      store,
+      publicBaseUrl: 'http://localhost:4040',
+      maxLiveSubscribers: 1,
+      livePingIntervalMs: 60_000,
+    });
+    const capAbort1 = new AbortController();
+    const capRes1 = await cappedBundle.app.request(
+      new Request('http://localhost/api/v1/events/stream', {
+        headers: { cookie: adminSession.cookie },
+        signal: capAbort1.signal,
+      }),
+    );
+    expect(capRes1.status).toBe(200);
+    expect(cappedBundle.liveEvents.subscriberCount).toBe(1);
+    const capReader1 = createSseReader(capRes1);
+
+    const capRes2 = await cappedBundle.app.request('/api/v1/events/stream', {
+      headers: { cookie: adminSession.cookie },
+    });
+    expect(capRes2.status).toBe(503);
+    expect((await readJson(capRes2)).code).toBe('TOO_MANY_SUBSCRIBERS');
+
+    capAbort1.abort();
+    await capReader1.close();
+    expect(cappedBundle.liveEvents.subscriberCount).toBe(0);
+
+    // After disconnect, a new subscriber connects cleanly and `closeAll()` tears it down
+    const capRes3 = await cappedBundle.app.request('/api/v1/events/stream', {
+      headers: { cookie: adminSession.cookie },
+    });
+    expect(capRes3.status).toBe(200);
+    expect(cappedBundle.liveEvents.subscriberCount).toBe(1);
+    const capReader3 = createSseReader(capRes3);
+    expect((await capReader3.nextEvent()).type).toBe('connected');
+    cappedBundle.liveEvents.closeAll();
+    expect(cappedBundle.liveEvents.subscriberCount).toBe(0);
+    await capReader3.close();
+
+    // Clean up temporary orgs
+    expect((await adminSession.request(`/api/v1/organizations/${orgA.id}`, { method: 'DELETE' })).status).toBe(200);
+    expect((await adminSession.request(`/api/v1/organizations/${orgB.id}`, { method: 'DELETE' })).status).toBe(200);
+
+    // Final audit chain check remains 100% valid
+    const finalChain = await readJson<AuditChainVerification>(
+      await adminSession.request('/api/v1/audit/verify'),
+    );
+    expect(finalChain.valid).toBe(true);
+    expect(finalChain.brokenAtSeq).toBeNull();
   });
 });

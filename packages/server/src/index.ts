@@ -16,6 +16,15 @@ export {
   type ProxyEngineOptions,
 } from './proxy-engine.js';
 export { createPinnedFetch } from './pinned-fetch.js';
+export {
+  LiveEventHub,
+  formatSseFrame,
+  SSE_PING_FRAME,
+  DEFAULT_MAX_LIVE_SUBSCRIBERS,
+  DEFAULT_LIVE_PING_INTERVAL_MS,
+  type LiveEventHubOptions,
+  type LiveEventSubscriberOptions,
+} from './live-events.js';
 export { OAuth2Manager, type OAuth2ManagerOptions, type OAuth2SecretPayload } from './oauth.js';
 export {
   WebhookDispatcher,
@@ -146,6 +155,7 @@ export function startKeyveilServer(options: StartServerOptions = {}) {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`[keyveil] Received ${signal}; shutting down gracefully...`);
+    bundle.liveEvents.closeAll();
     server.close(() => {
       bundle.webhookDispatcher
         .flush()

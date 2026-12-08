@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Organization, Project, SystemState, UserSummary } from '@keyveil/shared';
+import type {
+  LiveConnectionStatus,
+  Organization,
+  Project,
+  SystemState,
+  UserSummary,
+} from '@keyveil/shared';
 import {
   Activity,
   Bot,
@@ -14,6 +20,7 @@ import {
   Menu,
   Moon,
   Power,
+  RefreshCw,
   ScrollText,
   Server,
   Settings,
@@ -63,6 +70,9 @@ interface AppShellProps {
   onSwitchDesktopProfile?: (profile: DesktopServerProfile) => void;
   onOpenDesktopConnections?: () => void;
   trayKillSwitchTrigger?: number;
+  liveStatus?: LiveConnectionStatus;
+  onManualRefresh?: () => void;
+  refreshing?: boolean;
   children: ReactNode;
 }
 
@@ -116,6 +126,9 @@ export function AppShell({
   onSwitchDesktopProfile,
   onOpenDesktopConnections,
   trayKillSwitchTrigger = 0,
+  liveStatus = 'disconnected',
+  onManualRefresh,
+  refreshing = false,
   children,
 }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -648,6 +661,79 @@ export function AppShell({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {/* Live SSE Status Pill + Quick Refresh */}
+              <div className="flex items-center gap-1.5">
+                <span
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold tracking-wider border select-none"
+                  style={{
+                    backgroundColor:
+                      liveStatus === 'live'
+                        ? 'var(--kv-emerald-soft)'
+                        : liveStatus === 'reconnecting'
+                          ? 'var(--kv-amber-soft)'
+                          : 'var(--kv-surface-raised)',
+                    borderColor:
+                      liveStatus === 'live'
+                        ? 'var(--kv-emerald-border)'
+                        : liveStatus === 'reconnecting'
+                          ? 'var(--kv-amber-border)'
+                          : 'var(--kv-border-strong)',
+                    color:
+                      liveStatus === 'live'
+                        ? 'var(--kv-emerald)'
+                        : liveStatus === 'reconnecting'
+                          ? 'var(--kv-amber)'
+                          : 'var(--kv-text-muted)',
+                  }}
+                  title={
+                    liveStatus === 'live'
+                      ? 'Real-time SSE stream connected'
+                      : liveStatus === 'reconnecting'
+                        ? 'Reconnecting to real-time SSE stream…'
+                        : 'Live stream disconnected — polling fallback active'
+                  }
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full shrink-0 ${
+                      liveStatus === 'disconnected' ? '' : 'animate-pulse'
+                    }`}
+                    style={{
+                      backgroundColor:
+                        liveStatus === 'live'
+                          ? 'var(--kv-emerald)'
+                          : liveStatus === 'reconnecting'
+                            ? 'var(--kv-amber)'
+                            : 'var(--kv-text-muted)',
+                    }}
+                  />
+                  <span className="hidden sm:inline">
+                    {liveStatus === 'live'
+                      ? 'LIVE'
+                      : liveStatus === 'reconnecting'
+                        ? 'RECONNECTING'
+                        : 'OFFLINE'}
+                  </span>
+                </span>
+
+                {onManualRefresh && (
+                  <button
+                    type="button"
+                    onClick={onManualRefresh}
+                    disabled={refreshing}
+                    className="p-2 rounded-lg border transition-colors disabled:opacity-50"
+                    style={{
+                      backgroundColor: 'var(--kv-surface-raised)',
+                      borderColor: 'var(--kv-border-strong)',
+                      color: 'var(--kv-text-secondary)',
+                    }}
+                    title="Refresh workspace telemetry"
+                    aria-label="Refresh workspace telemetry"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                  </button>
+                )}
+              </div>
+
               {/* Emergency Kill Switch */}
               <button
                 type="button"

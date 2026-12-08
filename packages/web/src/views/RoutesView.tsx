@@ -29,6 +29,7 @@ interface RoutesViewProps {
   environment: string;
   userRole: UserRole;
   onDataChanged: () => void;
+  liveTick?: number;
 }
 
 const ALL_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
@@ -38,6 +39,7 @@ export function RoutesView({
   environment,
   userRole,
   onDataChanged,
+  liveTick = 0,
 }: RoutesViewProps) {
   const { pushToast } = useToast();
   const canWrite = userRole === 'admin' || userRole === 'secret_writer';
@@ -77,26 +79,36 @@ export function RoutesView({
   const [deleteTarget, setDeleteTarget] = useState<ProxyRoute | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const loadData = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const [routeList, secretList] = await Promise.all([
-        api.routes.list({ projectId, environment: allEnvs ? undefined : environment }),
-        api.secrets.list({ projectId, environment: allEnvs ? undefined : environment }),
-      ]);
-      setRoutes(routeList);
-      setSecrets(secretList);
-    } catch (err) {
-      pushToast(err instanceof ApiError ? err.message : 'Failed to load proxy routes', 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, environment, allEnvs, pushToast]);
+  const loadData = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!projectId) return;
+      if (!opts?.silent) setLoading(true);
+      try {
+        const [routeList, secretList] = await Promise.all([
+          api.routes.list({ projectId, environment: allEnvs ? undefined : environment }),
+          api.secrets.list({ projectId, environment: allEnvs ? undefined : environment }),
+        ]);
+        setRoutes(routeList);
+        setSecrets(secretList);
+      } catch (err) {
+        if (!opts?.silent) {
+          pushToast(err instanceof ApiError ? err.message : 'Failed to load proxy routes', 'error');
+        }
+      } finally {
+        if (!opts?.silent) setLoading(false);
+      }
+    },
+    [projectId, environment, allEnvs, pushToast],
+  );
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (liveTick === 0) return;
+    void loadData({ silent: true });
+  }, [liveTick, loadData]);
 
   const openCreateModal = () => {
     const firstSecret = secrets[0];

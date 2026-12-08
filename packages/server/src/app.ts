@@ -11,6 +11,7 @@ import {
   type KeyveilStore,
 } from '@keyveil/core';
 import { createControlPlaneRouter } from './control-plane.js';
+import { LiveEventHub } from './live-events.js';
 import { OAuth2Manager } from './oauth.js';
 import { createProxyEngineRouter } from './proxy-engine.js';
 import { WebhookDispatcher } from './webhooks.js';
@@ -28,6 +29,8 @@ export interface CreateKeyveilAppOptions {
   allowPrivateWebhooks?: boolean;
   webhookRetryDelaysMs?: number[];
   upstreamTimeoutMs?: number;
+  maxLiveSubscribers?: number;
+  livePingIntervalMs?: number;
 }
 
 export interface KeyveilAppBundle {
@@ -35,6 +38,7 @@ export interface KeyveilAppBundle {
   rateLimiter: SlidingWindowRateLimiter;
   oauthManager: OAuth2Manager;
   webhookDispatcher: WebhookDispatcher;
+  liveEvents: LiveEventHub;
 }
 
 const SPA_HTML_CSP = [
@@ -110,6 +114,9 @@ export function createKeyveilApp(options: CreateKeyveilAppOptions): KeyveilAppBu
   const trustedProxyHops = options.trustedProxyHops ?? 1;
 
   const rateLimiter = new SlidingWindowRateLimiter();
+  const liveEvents = new LiveEventHub({
+    maxSubscribers: options.maxLiveSubscribers,
+  });
   const oauthManager = new OAuth2Manager({
     store,
     fetchImpl: options.fetchImpl,
@@ -136,7 +143,10 @@ export function createKeyveilApp(options: CreateKeyveilAppOptions): KeyveilAppBu
       if (cookieSecure) {
         headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
       }
-      if (c.req.path === '/api' || c.req.path.startsWith('/api/')) {
+      if (
+        (c.req.path === '/api' || c.req.path.startsWith('/api/')) &&
+        c.req.path !== '/api/v1/events/stream'
+      ) {
         headers.set('Cache-Control', 'no-store');
       }
     };
@@ -200,6 +210,8 @@ export function createKeyveilApp(options: CreateKeyveilAppOptions): KeyveilAppBu
     trustProxy,
     trustedProxyHops,
     webhookDispatcher,
+    liveEvents,
+    livePingIntervalMs: options.livePingIntervalMs,
   });
   app.route('/api/v1', controlPlane);
 
@@ -209,6 +221,7 @@ export function createKeyveilApp(options: CreateKeyveilAppOptions): KeyveilAppBu
     rateLimiter,
     oauthManager,
     webhookDispatcher,
+    liveEvents,
     trustProxy,
     trustedProxyHops,
     fetchImpl: options.fetchImpl,
@@ -305,5 +318,6 @@ export function createKeyveilApp(options: CreateKeyveilAppOptions): KeyveilAppBu
     rateLimiter,
     oauthManager,
     webhookDispatcher,
+    liveEvents,
   };
 }

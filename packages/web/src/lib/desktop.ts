@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import type { LiveConnectionStatus, LiveEvent } from '@keyveil/shared';
 
 export interface DesktopServerProfile {
   id: string;
@@ -105,7 +106,61 @@ export const desktop = {
       return { ok: false };
     }
   },
+
+  startLiveStream: async (): Promise<{ ok: boolean }> => {
+    if (!isTauriDesktop()) {
+      return { ok: false };
+    }
+    return invoke<{ ok: boolean }>('start_live_stream');
+  },
+
+  stopLiveStream: async (): Promise<{ ok: boolean }> => {
+    if (!isTauriDesktop()) {
+      return { ok: false };
+    }
+    try {
+      return await invoke<{ ok: boolean }>('stop_live_stream');
+    } catch {
+      return { ok: false };
+    }
+  },
+
+  onLiveEvent: async (handler: (event: LiveEvent) => void): Promise<() => void> => {
+    if (!isTauriDesktop()) {
+      return () => {};
+    }
+    const unlisten = await listen<LiveEvent>('keyveil://live-event', (e) => {
+      if (e.payload && typeof e.payload === 'object' && typeof e.payload.type === 'string') {
+        handler(e.payload);
+      }
+    });
+    return () => {
+      unlisten();
+    };
+  },
+
+  onLiveStatus: async (
+    handler: (status: LiveConnectionStatus) => void,
+  ): Promise<() => void> => {
+    if (!isTauriDesktop()) {
+      return () => {};
+    }
+    const unlisten = await listen<{ status?: string }>('keyveil://live-status', (e) => {
+      const s = e.payload?.status;
+      if (s === 'live' || s === 'reconnecting' || s === 'disconnected') {
+        handler(s);
+      }
+    });
+    return () => {
+      unlisten();
+    };
+  },
 };
+
+export const startLiveStream = desktop.startLiveStream;
+export const stopLiveStream = desktop.stopLiveStream;
+export const onLiveEvent = desktop.onLiveEvent;
+export const onLiveStatus = desktop.onLiveStatus;
 
 export function onTrayToggleKillSwitch(handler: () => void): () => void {
   if (!isTauriDesktop()) {
