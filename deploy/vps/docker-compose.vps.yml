@@ -1,0 +1,81 @@
+# =============================================================================
+# Keyveil — Production VPS Docker Compose (GHCR + Caddy Auto-HTTPS)
+#
+# Keyveil listens ONLY on the private internal Docker network; Caddy handles
+# automatic Let's Encrypt TLS on ports 80/443 and forwards traffic with
+# unbuffered SSE streaming for LLM responses.
+# =============================================================================
+
+services:
+  keyveil:
+    image: ghcr.io/zhukapp/keyveil:latest
+    container_name: keyveil
+    restart: unless-stopped
+    networks:
+      - keyveil_net
+    environment:
+      NODE_ENV: production
+      TMPDIR: "/tmp"
+      KEYVEIL_HOST: "0.0.0.0"
+      KEYVEIL_PORT: "4040"
+      KEYVEIL_DB_PATH: "/data/keyveil.db"
+      KEYVEIL_MASTER_KEY: "${KEYVEIL_MASTER_KEY:?Set KEYVEIL_MASTER_KEY in .env}"
+      KEYVEIL_PUBLIC_URL: "https://${KEYVEIL_DOMAIN:?Set KEYVEIL_DOMAIN in .env}"
+      KEYVEIL_COOKIE_SECURE: "true"
+      KEYVEIL_TRUST_PROXY: "true"
+    volumes:
+      - keyveil_data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4040/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: keyveil-caddy
+    restart: unless-stopped
+    depends_on:
+      keyveil:
+        condition: service_healthy
+    networks:
+      - keyveil_net
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      KEYVEIL_DOMAIN: "${KEYVEIL_DOMAIN:?Set KEYVEIL_DOMAIN in .env}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  keyveil_net:
+    driver: bridge
+
+volumes:
+  keyveil_data:
+  caddy_data:
+  caddy_config:

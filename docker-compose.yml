@@ -1,0 +1,102 @@
+# =============================================================================
+# Keyveil — Self-Hosted Zero-Exposure Secrets Vault & Credential-Injecting Proxy
+#
+# Quick start:
+#   1. cp .env.example .env
+#   2. Generate a 256-bit master key and put it in .env:
+#        pnpm keygen   # or: openssl rand -hex 32 (prefix with v1:)
+#   3. docker compose up -d
+#   4. Open http://localhost:4040 to complete first-run admin setup
+# =============================================================================
+
+services:
+  keyveil:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: keyveil:local
+    container_name: keyveil
+    restart: unless-stopped
+    ports:
+      # Bound to loopback by default for safety; expose behind TLS proxy in production
+      - "${KEYVEIL_BIND_ADDR:-127.0.0.1}:${KEYVEIL_PORT:-4040}:4040"
+    environment:
+      NODE_ENV: production
+      TMPDIR: "/tmp"
+      KEYVEIL_HOST: "0.0.0.0"
+      KEYVEIL_PORT: "4040"
+      KEYVEIL_DB_PATH: "/data/keyveil.db"
+      KEYVEIL_MASTER_KEY: "${KEYVEIL_MASTER_KEY:?Set KEYVEIL_MASTER_KEY in .env (generate with: pnpm keygen)}"
+      KEYVEIL_PUBLIC_URL: "${KEYVEIL_PUBLIC_URL:-http://localhost:4040}"
+      KEYVEIL_COOKIE_SECURE: "${KEYVEIL_COOKIE_SECURE:-false}"
+      KEYVEIL_TRUST_PROXY: "${KEYVEIL_TRUST_PROXY:-false}"
+    volumes:
+      # Named Docker volume (auto-owned by UID 1001:1001 from Dockerfile /data).
+      # If switching to a host bind mount (e.g. ./data:/data), first run:
+      #   mkdir -p ./data && chown -R 1001:1001 ./data && chmod 700 ./data
+      - keyveil_data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4040/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ---------------------------------------------------------------------------
+  # Optional Production HTTPS Reverse Proxy (Caddy — automatic Let's Encrypt TLS)
+  #
+  # To enable:
+  #   1. Uncomment the `caddy` service and `caddy_data`/`caddy_config` volumes below.
+  #   2. Remove the `ports:` mapping from the `keyveil` service so it is only
+  #      reachable over the internal Docker network.
+  #   3. In `.env`, set:
+  #        KEYVEIL_DOMAIN=vault.example.com
+  #        KEYVEIL_PUBLIC_URL=https://vault.example.com
+  #        KEYVEIL_COOKIE_SECURE=true
+  #        KEYVEIL_TRUST_PROXY=true
+  # ---------------------------------------------------------------------------
+  # caddy:
+  #   image: caddy:2-alpine
+  #   container_name: keyveil-caddy
+  #   restart: unless-stopped
+  #   depends_on:
+  #     keyveil:
+  #       condition: service_healthy
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #     - "443:443/udp"
+  #   command:
+  #     - caddy
+  #     - reverse-proxy
+  #     - --from
+  #     - "${KEYVEIL_DOMAIN:?Set KEYVEIL_DOMAIN for Caddy TLS}"
+  #     - --to
+  #     - keyveil:4040
+  #   volumes:
+  #     - caddy_data:/data
+  #     - caddy_config:/config
+  #   cap_drop:
+  #     - ALL
+  #   cap_add:
+  #     - NET_BIND_SERVICE
+  #   security_opt:
+  #     - no-new-privileges:true
+
+volumes:
+  keyveil_data:
+  # caddy_data:
+  # caddy_config:

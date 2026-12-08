@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+data/
+coverage/
+.DS_Store
+*.log
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/

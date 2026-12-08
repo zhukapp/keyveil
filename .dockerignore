@@ -1,0 +1,16 @@
+node_modules
+**/node_modules
+**/dist
+.git
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-wal
+*.db-shm
+coverage/
+.DS_Store
+apps/desktop/src-tauri/
+apps/desktop/README.md
+deploy/

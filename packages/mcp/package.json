@@ -1,0 +1,17 @@
+{
+  "name": "@keyveil/mcp",
+  "version": "1.0.0",
+  "type": "module",
+  "bin": {
+    "keyveil-mcp": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@keyveil/sdk": "workspace:*",
+    "@keyveil/shared": "workspace:*"
+  }
+}

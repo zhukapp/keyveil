@@ -1,0 +1,29 @@
+{
+  "name": "keyveil",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Self-hosted zero-exposure secrets vault and credential-injecting proxy for humans and AI agents",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "packageManager": "pnpm@11.24.0",
+  "scripts": {
+    "build": "pnpm --filter './packages/*' --stream build",
+    "build:desktop": "pnpm --filter @keyveil/desktop build",
+    "dev": "pnpm --filter @keyveil/server dev",
+    "dev:web": "pnpm --filter @keyveil/web dev",
+    "dev:desktop": "pnpm --filter @keyveil/desktop dev",
+    "start": "node packages/server/dist/index.js",
+    "test": "pnpm --filter './packages/*' --stream test",
+    "test:desktop": "pnpm --filter @keyveil/desktop test:rust",
+    "typecheck": "pnpm --filter './packages/*' --stream typecheck",
+    "keygen": "node -e \"console.log('v1:' + require('node:crypto').randomBytes(32).toString('hex'))\""
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}

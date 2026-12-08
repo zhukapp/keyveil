@@ -1,0 +1,28 @@
+{$KEYVEIL_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# Optional: Restrict Control Plane (/api/v1/*) to specific IPs/CIDRs (e.g., home/VPN)
+	# while keeping Data Plane (/r/* and /v1/proxy) reachable by your hosted apps:
+	#
+	# @blocked_admin {
+	# 	path /api/v1/*
+	# 	not remote_ip 203.0.113.10/32 100.64.0.0/10
+	# }
+	# respond @blocked_admin 403
+
+	reverse_proxy keyveil:4040 {
+		# Disable response buffering so OpenAI/Anthropic SSE streams flush token-by-token
+		flush_interval -1
+		transport http {
+			read_timeout 120s
+			write_timeout 120s
+		}
+	}
+}
