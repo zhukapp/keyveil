@@ -14,7 +14,7 @@ Keyveil uses ~60–120 MB of RAM at rest and needs almost no CPU. Recommended st
 | **DigitalOcean** | Basic Regular Droplet | 1–2 vCPU, 2 GB RAM, 50 GB SSD | \$12–18 / mo |
 | **Vultr / Linode** | Regular Cloud Compute | 1–2 vCPU, 2 GB RAM | \$10–12 / mo |
 
-- **OS:** Ubuntu 24.04 LTS (or Debian 12)
+- **OS:** Ubuntu 24.04 / 26.04 LTS (or Debian 12+)
 - **SSH Auth:** Add your SSH public key during VPS creation (disable password SSH login).
 
 ---
@@ -71,16 +71,16 @@ This automatically:
 
 ```bash
 # Pull latest GHCR release and restart cleanly
-sudo /opt/keyveil/update.sh
+sudo bash /opt/keyveil/update.sh
 
 # Create an atomic online WAL-safe SQLite backup (/opt/keyveil/backups/*.db.gz)
-sudo /opt/keyveil/backup.sh
+sudo bash /opt/keyveil/backup.sh
 
 # Schedule nightly 3:00 AM UTC backups
 (sudo crontab -l 2>/dev/null; echo '0 3 * * * /opt/keyveil/backup.sh') | sudo crontab -
 
 # Inspect logs
-cd /opt/keyveil && sudo docker compose logs -f keyveil caddy
+sudo docker compose -f /opt/keyveil/docker-compose.yml logs -f keyveil caddy
 ```
 
 *(Recommended: sync `/opt/keyveil/backups/` off-box to S3/R2/Backblaze via `rclone` — remember the SQLite DB is already AES-256-GCM envelope-encrypted, and NEVER upload `.env` / `KEYVEIL_MASTER_KEY` to the same bucket.)*

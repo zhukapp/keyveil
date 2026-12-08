@@ -2,7 +2,7 @@
 # =============================================================================
 # Keyveil — Turnkey Ubuntu/Debian VPS Bootstrap Installer
 #
-# Usage on a fresh Ubuntu 24.04 / Debian 12 VPS (as root or via sudo):
+# Usage on a fresh Ubuntu 24.04 / 26.04 / Debian 12+ VPS (as root or via sudo):
 #   curl -fsSL https://raw.githubusercontent.com/zhukapp/keyveil/main/deploy/vps/bootstrap-vps.sh | sudo KEYVEIL_DOMAIN=vault.yourdomain.com bash
 # =============================================================================
 set -euo pipefail
@@ -64,7 +64,10 @@ ufw --force enable
 
 echo "==> [4/6] Preparing ${INSTALL_DIR}..."
 mkdir -p "${INSTALL_DIR}/backups"
-chmod 700 "${INSTALL_DIR}" "${INSTALL_DIR}/backups"
+# Keep ${INSTALL_DIR} traversable (755) so Ubuntu 26.04 sudo-rs can resolve
+# update.sh/backup.sh before elevating; .env (600) and backups/ (700) stay root-only.
+chmod 755 "${INSTALL_DIR}"
+chmod 700 "${INSTALL_DIR}/backups"
 
 SCRIPT_DIR=""
 if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
@@ -86,7 +89,7 @@ mv "${INSTALL_DIR}/docker-compose.vps.yml" "${INSTALL_DIR}/docker-compose.yml"
 fetch_or_copy "Caddyfile"
 fetch_or_copy "update.sh"
 fetch_or_copy "backup.sh"
-chmod +x "${INSTALL_DIR}/update.sh" "${INSTALL_DIR}/backup.sh"
+chmod 755 "${INSTALL_DIR}/update.sh" "${INSTALL_DIR}/backup.sh"
 
 echo "==> [5/6] Configuring .env and 256-bit KEYVEIL_MASTER_KEY..."
 GENERATED_KEY=""
@@ -98,6 +101,7 @@ KEYVEIL_MASTER_KEY=${GENERATED_KEY}
 EOF
   chmod 600 "${INSTALL_DIR}/.env"
 else
+  chmod 600 "${INSTALL_DIR}/.env"
   echo "    Existing ${INSTALL_DIR}/.env preserved (not overwriting KEYVEIL_MASTER_KEY)."
 fi
 
@@ -120,8 +124,8 @@ echo " Keyveil VPS Deployment Complete!"
 echo "============================================================================="
 echo " URL:           https://${DOMAIN}"
 echo " Install Dir:   ${INSTALL_DIR}"
-echo " Update Cmd:    sudo ${INSTALL_DIR}/update.sh"
-echo " Backup Cmd:    sudo ${INSTALL_DIR}/backup.sh"
+echo " Update Cmd:    sudo bash ${INSTALL_DIR}/update.sh"
+echo " Backup Cmd:    sudo bash ${INSTALL_DIR}/backup.sh"
 if [[ -n "$GENERATED_KEY" ]]; then
   echo ""
   echo " IMPORTANT — SAVE THIS MASTER KEY IN YOUR PASSWORD MANAGER NOW!"
@@ -136,5 +140,5 @@ echo "  2. Open https://${DOMAIN} to create your Admin account & Organization."
 echo "  3. Mint an Operator Token (kvo_...) in Settings -> Operator Access Tokens"
 echo "     to connect your Keyveil macOS Desktop App and Admin CLI."
 echo "  4. Add nightly backup cron:"
-echo "       (crontab -l 2>/dev/null; echo '0 3 * * * ${INSTALL_DIR}/backup.sh') | crontab -"
+echo "       (sudo crontab -l 2>/dev/null; echo '0 3 * * * ${INSTALL_DIR}/backup.sh') | sudo crontab -"
 echo "============================================================================="
