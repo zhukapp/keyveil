@@ -1,0 +1,10 @@
+{
+  "name": "@keyveil/website",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Public marketing website for Keyveil (https://keyveil.zhuk.app), served via Cloudflare Workers Static Assets.",
+  "scripts": {
+    "dev": "python3 -m http.server 4188 --bind 127.0.0.1 --directory public",
+    "deploy": "npx wrangler deploy"
+  }
+}

@@ -1,0 +1,4858 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keyveil — Access Without Possession | Zero-Exposure Secrets Vault &amp; Proxy</title>
+  <meta name="description" content="Self-hosted zero-exposure secrets vault &amp; credential-injecting proxy for humans, apps, and AI agents. Open-source MIT by ZHUK." />
+  <link rel="canonical" href="https://keyveil.zhuk.app/" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta name="theme-color" content="#05080d" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Keyveil" />
+  <meta property="og:url" content="https://keyveil.zhuk.app/" />
+  <meta property="og:title" content="Keyveil — Access Without Possession" />
+  <meta property="og:description" content="Self-hosted zero-exposure secrets vault &amp; credential-injecting proxy for humans, apps, and AI agents. Store keys once; hand out revocable kvp_... proxy tokens." />
+  <meta property="og:image" content="https://keyveil.zhuk.app/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Keyveil — Access Without Possession" />
+  <meta name="twitter:description" content="Self-hosted zero-exposure secrets vault &amp; credential-injecting proxy for humans, apps, and AI agents. Open-source MIT by ZHUK." />
+  <meta name="twitter:image" content="https://keyveil.zhuk.app/og-image.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ==========================================================================
+       Keyveil — Prototype 1: "Obsidian Cryptographic Command"
+       Self-contained CSS · No external frameworks · Obsidian / Emerald / Cyan
+       ========================================================================== */
+
+    @property --kv-snake-angle {
+      syntax: "<angle>";
+      inherits: false;
+      initial-value: 0deg;
+    }
+
+    :root {
+      --bg-canvas: #05080d;
+      --bg-surface: #0c1118;
+      --bg-raised: #111824;
+      --bg-inset: #070b12;
+      --bg-rail: #070a10;
+
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.26);
+      --border-subtle: rgba(148, 163, 184, 0.08);
+
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --emerald: #10b981;
+      --emerald-bright: #34d399;
+      --emerald-soft: rgba(16, 185, 129, 0.12);
+      --emerald-border: rgba(16, 185, 129, 0.34);
+      --emerald-glow: rgba(16, 185, 129, 0.24);
+
+      --cyan: #06b6d4;
+      --cyan-bright: #22d3ee;
+      --cyan-soft: rgba(6, 182, 212, 0.12);
+      --cyan-border: rgba(6, 182, 212, 0.34);
+
+      --amber: #f59e0b;
+      --amber-bright: #fbbf24;
+      --amber-soft: rgba(245, 158, 11, 0.13);
+      --amber-border: rgba(245, 158, 11, 0.36);
+
+      --crimson: #ef4444;
+      --crimson-bright: #f87171;
+      --crimson-soft: rgba(239, 68, 68, 0.14);
+      --crimson-border: rgba(239, 68, 68, 0.42);
+
+      --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+      --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --max-w: 1280px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-body);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      color-scheme: dark;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background-color: var(--bg-canvas);
+      background-image:
+        radial-gradient(ellipse 980px 540px at 12% -4%, rgba(16, 185, 129, 0.11), transparent 64%),
+        radial-gradient(ellipse 840px 460px at 90% 4%, rgba(6, 182, 212, 0.08), transparent 62%),
+        radial-gradient(circle, rgba(148, 163, 184, 0.1) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 24px 24px;
+      background-attachment: fixed, fixed, scroll;
+      overflow-x: hidden;
+      line-height: 1.6;
+    }
+
+    body.kill-switch-global {
+      background-image:
+        radial-gradient(ellipse 1040px 580px at 50% -6%, rgba(239, 68, 68, 0.16), transparent 65%),
+        radial-gradient(ellipse 760px 420px at 88% 8%, rgba(239, 68, 68, 0.08), transparent 62%),
+        radial-gradient(circle, rgba(239, 68, 68, 0.11) 1px, transparent 1px);
+    }
+
+    ::selection {
+      background: rgba(16, 185, 129, 0.28);
+      color: #ffffff;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    code, pre, .mono {
+      font-family: var(--font-mono);
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding-left: 24px;
+      padding-right: 24px;
+    }
+
+    /* Architectural subtle vertical side rails on desktop */
+    .page-frame {
+      position: relative;
+    }
+
+    /* ==========================================================================
+       Buttons & Badges
+       ========================================================================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 11px 18px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      transition: transform 140ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, box-shadow 180ms ease, filter 160ms ease;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      color: #03150e;
+      border-color: rgba(52, 211, 153, 0.55);
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.24) inset, 0 8px 24px -6px rgba(16, 185, 129, 0.42);
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.07);
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.3) inset, 0 12px 30px -6px rgba(16, 185, 129, 0.54);
+    }
+
+    .btn-secondary {
+      background: var(--bg-raised);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover {
+      background: #172131;
+      border-color: rgba(148, 163, 184, 0.42);
+    }
+
+    .btn-sm {
+      font-size: 0.8rem;
+      padding: 7px 12px;
+      border-radius: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-raised);
+      color: var(--text-secondary);
+    }
+
+    .badge-emerald {
+      background: var(--emerald-soft);
+      border-color: var(--emerald-border);
+      color: var(--emerald-bright);
+    }
+
+    .badge-cyan {
+      background: var(--cyan-soft);
+      border-color: var(--cyan-border);
+      color: var(--cyan-bright);
+    }
+
+    .badge-amber {
+      background: var(--amber-soft);
+      border-color: var(--amber-border);
+      color: var(--amber-bright);
+    }
+
+    .badge-crimson {
+      background: var(--crimson-soft);
+      border-color: var(--crimson-border);
+      color: var(--crimson-bright);
+    }
+
+    .pulse-dot {
+      position: relative;
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--emerald);
+      flex-shrink: 0;
+    }
+
+    .pulse-dot::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 999px;
+      border: 1.5px solid var(--emerald);
+      opacity: 0;
+      animation: kvRadar 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    .pulse-dot.is-crimson {
+      background: var(--crimson);
+    }
+
+    .pulse-dot.is-crimson::after {
+      border-color: var(--crimson);
+      animation-duration: 1.15s;
+    }
+
+    .pulse-dot.is-amber {
+      background: var(--amber);
+    }
+
+    .pulse-dot.is-amber::after {
+      border-color: var(--amber);
+    }
+
+    @keyframes kvRadar {
+      0% { transform: scale(0.75); opacity: 0.8; }
+      100% { transform: scale(2.1); opacity: 0; }
+    }
+
+    /* ==========================================================================
+       Top Navigation
+       ========================================================================== */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 80;
+      background: rgba(5, 8, 13, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      transition: border-color 220ms ease, background-color 220ms ease;
+    }
+
+    body.kill-switch-global .navbar {
+      border-bottom-color: var(--crimson-border);
+    }
+
+    .navbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 66px;
+      gap: 20px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-shield {
+      display: inline-flex;
+      filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.26));
+      transition: transform 200ms var(--ease-out), filter 200ms ease;
+    }
+
+    .brand:hover .brand-shield {
+      transform: scale(1.05);
+      filter: drop-shadow(0 0 12px rgba(16, 185, 129, 0.45));
+    }
+
+    .brand-name {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 1.22rem;
+      letter-spacing: -0.03em;
+      color: var(--text-primary);
+    }
+
+    .brand-tag {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--emerald-border);
+      background: var(--emerald-soft);
+      color: var(--emerald-bright);
+      letter-spacing: 0.05em;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .nav-links a {
+      transition: color 150ms ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--text-primary);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nav-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 8px;
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid var(--emerald-border);
+      color: var(--emerald-bright);
+      transition: all 200ms ease;
+    }
+
+    .nav-status-pill.is-killed {
+      background: var(--crimson-soft);
+      border-color: var(--crimson-border);
+      color: var(--crimson-bright);
+      box-shadow: 0 0 16px rgba(239, 68, 68, 0.25);
+    }
+
+    .nav-mobile-toggle {
+      display: none;
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg-raised);
+      color: var(--text-primary);
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mobile-drawer {
+      display: none;
+      border-top: 1px solid var(--border);
+      background: var(--bg-surface);
+      padding: 16px 24px 20px;
+    }
+
+    .mobile-drawer.is-open {
+      display: block;
+    }
+
+    .mobile-drawer a {
+      display: block;
+      padding: 10px 0;
+      font-size: 0.95rem;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .mobile-drawer-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    /* ==========================================================================
+       Section Headers & Shared Typography
+       ========================================================================== */
+    .section {
+      padding: 96px 0;
+      position: relative;
+    }
+
+    .section-divider {
+      border-top: 1px solid var(--border);
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--emerald-bright);
+      margin-bottom: 14px;
+    }
+
+    .eyebrow-cyan {
+      color: var(--cyan-bright);
+    }
+
+    .section-title {
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 3.6vw, 2.9rem);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.035em;
+      margin: 0 0 14px;
+      color: var(--text-primary);
+    }
+
+    .section-subtitle {
+      font-size: 1.05rem;
+      color: var(--text-secondary);
+      max-width: 660px;
+      margin: 0;
+      line-height: 1.65;
+    }
+
+    .section-header {
+      margin-bottom: 44px;
+    }
+
+    .section-header-split {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+      margin-bottom: 40px;
+    }
+
+    /* ==========================================================================
+       Hero + Live Proxy & Scrubber Simulator
+       ========================================================================== */
+    .hero {
+      padding: 58px 0 84px;
+      position: relative;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.14fr);
+      gap: 44px;
+      align-items: start;
+    }
+
+    .hero-grid > * {
+      min-width: 0;
+    }
+
+    .hero-pill {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 9px;
+      padding: 6px 13px;
+      max-width: 100%;
+      border-radius: 999px;
+      background: rgba(12, 17, 24, 0.9);
+      border: 1px solid var(--emerald-border);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      color: var(--emerald-bright);
+      margin-bottom: 22px;
+      box-shadow: 0 0 24px -8px rgba(16, 185, 129, 0.45);
+    }
+
+    .hero-h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.65rem, 4.9vw, 4.15rem);
+      font-weight: 800;
+      line-height: 1.02;
+      letter-spacing: -0.04em;
+      margin: 0 0 20px;
+      color: var(--text-primary);
+    }
+
+    .hero-h1 .accent-text {
+      background: linear-gradient(95deg, #10b981 0%, #34d399 45%, #06b6d4 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-lead {
+      font-size: 1.08rem;
+      color: var(--text-secondary);
+      margin: 0 0 28px;
+      max-width: 540px;
+      line-height: 1.68;
+    }
+
+    .hero-lead strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .hero-ctas {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .hero-docker-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      max-width: 100%;
+      min-width: 0;
+      margin-bottom: 30px;
+    }
+
+    .hero-docker-chip span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .hero-docker-chip .prompt-dollar {
+      color: var(--emerald);
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .hero-docker-chip button {
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 6px;
+      transition: all 140ms ease;
+      flex-shrink: 0;
+    }
+
+    .hero-docker-chip button:hover {
+      border-color: var(--emerald-border);
+      color: var(--emerald-bright);
+    }
+
+    .hero-invariants {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      padding-top: 22px;
+      border-top: 1px solid var(--border);
+    }
+
+    .invariant-item {
+      padding: 11px 13px;
+      border-radius: 10px;
+      background: rgba(12, 17, 24, 0.72);
+      border: 1px solid var(--border);
+    }
+
+    .invariant-val {
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 2px;
+    }
+
+    .invariant-val .dot-em {
+      width: 6px;
+      height: 6px;
+      border-radius: 2px;
+      background: var(--emerald);
+    }
+
+    .invariant-val .dot-cy {
+      width: 6px;
+      height: 6px;
+      border-radius: 2px;
+      background: var(--cyan);
+    }
+
+    .invariant-label {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    /* ==========================================================================
+       Simulator Instrument Deck
+       ========================================================================== */
+    .sim-deck {
+      position: relative;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      box-shadow:
+        0 26px 70px -20px rgba(0, 0, 0, 0.8),
+        0 0 0 1px rgba(255, 255, 255, 0.03) inset,
+        0 0 48px -18px rgba(16, 185, 129, 0.22);
+      overflow: hidden;
+      transition: border-color 220ms ease, box-shadow 220ms ease;
+    }
+
+    .sim-deck.is-killed {
+      border-color: var(--crimson-border);
+      box-shadow:
+        0 26px 70px -20px rgba(0, 0, 0, 0.85),
+        0 0 56px -14px rgba(239, 68, 68, 0.34);
+    }
+
+    .sim-deck.is-amber {
+      border-color: var(--amber-border);
+      box-shadow:
+        0 26px 70px -20px rgba(0, 0, 0, 0.82),
+        0 0 46px -18px rgba(245, 158, 11, 0.26);
+    }
+
+    .sim-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 16px;
+      background: var(--bg-raised);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .sim-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .sim-title {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--text-primary);
+    }
+
+    .sim-port {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+    }
+
+    /* Tactile Crimson Emergency Kill Switch */
+    .kill-switch-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--crimson-border);
+      background: rgba(239, 68, 68, 0.1);
+      color: var(--crimson-bright);
+      transition: all 160ms var(--ease-out);
+    }
+
+    .kill-switch-btn:hover {
+      background: rgba(239, 68, 68, 0.2);
+      box-shadow: 0 0 18px rgba(239, 68, 68, 0.26);
+    }
+
+    .kill-switch-btn.is-engaged {
+      background: var(--crimson);
+      border-color: #fca5a5;
+      color: #ffffff;
+      box-shadow: 0 0 24px rgba(239, 68, 68, 0.55);
+    }
+
+    .kill-switch-led {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--crimson);
+      box-shadow: 0 0 8px var(--crimson);
+    }
+
+    .kill-switch-btn.is-engaged .kill-switch-led {
+      background: #ffffff;
+      box-shadow: 0 0 10px #ffffff;
+      animation: kvBlink 0.9s ease-in-out infinite;
+    }
+
+    @keyframes kvBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    /* Scenario Selector Tabs */
+    .sim-scenarios {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      padding: 10px 14px;
+      background: rgba(7, 11, 18, 0.72);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sim-tab {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: transparent;
+      border: 1px solid transparent;
+      text-align: left;
+      transition: all 150ms var(--ease-out);
+      color: var(--text-secondary);
+    }
+
+    .sim-tab:hover {
+      background: rgba(148, 163, 184, 0.06);
+      border-color: var(--border);
+      color: var(--text-primary);
+    }
+
+    .sim-tab.is-active {
+      background: var(--bg-raised);
+      border-color: var(--emerald-border);
+      color: var(--text-primary);
+      box-shadow: 0 0 18px -8px rgba(16, 185, 129, 0.4);
+    }
+
+    .sim-tab[data-scenario="stripe"].is-active {
+      border-color: var(--amber-border);
+      box-shadow: 0 0 18px -8px rgba(245, 158, 11, 0.4);
+    }
+
+    .sim-tab[data-scenario="reflection"].is-active {
+      border-color: var(--cyan-border);
+      box-shadow: 0 0 18px -8px rgba(6, 182, 212, 0.4);
+    }
+
+    .sim-tab[data-scenario="kill"].is-active {
+      border-color: var(--crimson-border);
+      background: rgba(239, 68, 68, 0.12);
+      box-shadow: 0 0 18px -8px rgba(239, 68, 68, 0.5);
+    }
+
+    .sim-tab-code {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .sim-tab.is-active .sim-tab-code {
+      color: var(--emerald-bright);
+    }
+
+    .sim-tab[data-scenario="stripe"].is-active .sim-tab-code { color: var(--amber-bright); }
+    .sim-tab[data-scenario="reflection"].is-active .sim-tab-code { color: var(--cyan-bright); }
+    .sim-tab[data-scenario="kill"].is-active .sim-tab-code { color: var(--crimson-bright); }
+
+    .sim-tab-label {
+      font-size: 0.77rem;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+
+    /* Pipeline Flow Rail */
+    .sim-pipeline {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      padding: 14px 16px;
+      background: var(--bg-inset);
+      border-bottom: 1px solid var(--border);
+      position: relative;
+    }
+
+    .pipe-node {
+      position: relative;
+      padding: 9px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      transition: all 220ms var(--ease-out);
+    }
+
+    .pipe-node-step {
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin-bottom: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .pipe-node-name {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.25;
+    }
+
+    .pipe-node-detail {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pipe-node.state-pass {
+      border-color: var(--emerald-border);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.11) 0%, var(--bg-surface) 100%);
+    }
+    .pipe-node.state-pass .pipe-node-detail { color: var(--emerald-bright); }
+
+    .pipe-node.state-cyan {
+      border-color: var(--cyan-border);
+      background: linear-gradient(180deg, rgba(6, 182, 212, 0.14) 0%, var(--bg-surface) 100%);
+    }
+    .pipe-node.state-cyan .pipe-node-detail { color: var(--cyan-bright); }
+
+    .pipe-node.state-amber {
+      border-color: var(--amber-border);
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.14) 0%, var(--bg-surface) 100%);
+    }
+    .pipe-node.state-amber .pipe-node-detail { color: var(--amber-bright); }
+
+    .pipe-node.state-crimson {
+      border-color: var(--crimson-border);
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.16) 0%, var(--bg-surface) 100%);
+    }
+    .pipe-node.state-crimson .pipe-node-detail { color: var(--crimson-bright); }
+
+    .pipe-node.state-skipped {
+      opacity: 0.46;
+      border-style: dashed;
+    }
+
+    /* HITL Interactive Banner */
+    .sim-hitl-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: rgba(245, 158, 11, 0.1);
+      border-bottom: 1px solid var(--amber-border);
+      flex-wrap: wrap;
+    }
+
+    .sim-hitl-bar.is-visible {
+      display: flex;
+      animation: kvFadeSlide 220ms var(--ease-out);
+    }
+
+    .sim-hitl-bar.is-approved {
+      background: rgba(16, 185, 129, 0.1);
+      border-bottom-color: var(--emerald-border);
+    }
+
+    .sim-hitl-text {
+      font-size: 0.8rem;
+      color: var(--text-primary);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .sim-hitl-text small {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--amber-bright);
+    }
+
+    .sim-hitl-bar.is-approved .sim-hitl-text small {
+      color: var(--emerald-bright);
+    }
+
+    .sim-kill-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 16px;
+      background: rgba(239, 68, 68, 0.14);
+      border-bottom: 1px solid var(--crimson-border);
+      flex-wrap: wrap;
+    }
+
+    .sim-kill-bar.is-visible {
+      display: flex;
+      animation: kvFadeSlide 200ms var(--ease-out);
+    }
+
+    .btn-kill-disarm {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 6px 11px;
+      border-radius: 7px;
+      border: 1px solid rgba(252, 165, 165, 0.6);
+      background: var(--crimson);
+      color: #ffffff;
+      transition: filter 140ms ease;
+    }
+
+    .btn-kill-disarm:hover {
+      filter: brightness(1.1);
+    }
+
+    .btn-hitl-approve {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(251, 191, 36, 0.65);
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      color: #1c1002;
+      box-shadow: 0 4px 16px rgba(245, 158, 11, 0.32);
+      transition: transform 130ms ease, filter 150ms ease;
+    }
+
+    .btn-hitl-approve:hover {
+      filter: brightness(1.08);
+    }
+
+    .btn-hitl-reset {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 7px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+    }
+
+    .btn-hitl-reset:hover {
+      color: var(--text-primary);
+      border-color: var(--emerald-border);
+    }
+
+    /* Request / Response Split Panes */
+    .sim-body {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sim-pane {
+      padding: 14px 16px;
+      min-width: 0;
+    }
+
+    .sim-pane + .sim-pane {
+      border-left: 1px solid var(--border);
+      background: rgba(7, 11, 18, 0.55);
+    }
+
+    .sim-pane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .sim-pane-title {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .sim-code {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      line-height: 1.62;
+      color: #cbd5e1;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .tok-method { color: var(--cyan-bright); font-weight: 700; }
+    .tok-url { color: #f8fafc; }
+    .tok-key { color: #94a3b8; }
+    .tok-em { color: var(--emerald-bright); }
+    .tok-cy { color: var(--cyan-bright); }
+    .tok-am { color: var(--amber-bright); }
+    .tok-cr { color: var(--crimson-bright); font-weight: 600; }
+    .tok-dim { color: #64748b; }
+    .tok-redacted {
+      display: inline-block;
+      padding: 0 5px;
+      border-radius: 4px;
+      background: rgba(6, 182, 212, 0.18);
+      border: 1px solid rgba(6, 182, 212, 0.45);
+      color: #67e8f9;
+      font-weight: 700;
+    }
+
+    .sim-inject-box {
+      margin-top: 12px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .sim-inject-label {
+      font-size: 0.63rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .sim-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--bg-raised);
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--text-secondary);
+      flex-wrap: wrap;
+    }
+
+    .sim-metrics {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .sim-metric strong {
+      color: var(--text-primary);
+    }
+
+    .sim-replay-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 140ms ease;
+    }
+
+    .sim-replay-btn:hover {
+      border-color: var(--emerald-border);
+      color: var(--emerald-bright);
+    }
+
+    @keyframes kvFadeSlide {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: none; }
+    }
+
+    @keyframes kvFlashBorder {
+      0% { box-shadow: 0 0 0 1px var(--emerald), 0 0 28px rgba(16, 185, 129, 0.35); }
+      100% { box-shadow: 0 0 0 1px transparent, 0 0 0 transparent; }
+    }
+
+    .sim-flash {
+      animation: kvFlashBorder 650ms var(--ease-out);
+    }
+
+    /* ==========================================================================
+       Token Split & Pre-Decrypt Pipeline Section
+       ========================================================================== */
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 20px;
+      align-items: stretch;
+      margin-bottom: 42px;
+    }
+
+    .plane-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 26px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .plane-card.is-control {
+      border-top: 2px solid var(--emerald);
+      background-image: radial-gradient(ellipse 360px 180px at 15% 0%, rgba(16, 185, 129, 0.08), transparent 70%);
+    }
+
+    .plane-card.is-data {
+      border-top: 2px solid var(--cyan);
+      background-image: radial-gradient(ellipse 360px 180px at 85% 0%, rgba(6, 182, 212, 0.09), transparent 70%);
+    }
+
+    .plane-token-prefix {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+    }
+
+    .plane-card.is-control .plane-token-prefix {
+      background: var(--emerald-soft);
+      border: 1px solid var(--emerald-border);
+      color: var(--emerald-bright);
+    }
+
+    .plane-card.is-data .plane-token-prefix {
+      background: var(--cyan-soft);
+      border: 1px solid var(--cyan-border);
+      color: var(--cyan-bright);
+    }
+
+    .plane-title {
+      font-family: var(--font-display);
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0 0 8px;
+    }
+
+    .plane-desc {
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+      margin: 0 0 18px;
+    }
+
+    .plane-list {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 18px;
+      display: grid;
+      gap: 9px;
+      font-size: 0.87rem;
+      color: var(--text-secondary);
+    }
+
+    .plane-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+    }
+
+    .plane-list li strong {
+      color: var(--text-primary);
+    }
+
+    .plane-deny-box {
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: var(--bg-inset);
+      border: 1px dashed var(--border-strong);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .split-wall {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 0 4px;
+    }
+
+    .split-wall-line {
+      width: 1px;
+      flex: 1;
+      background: linear-gradient(180deg, transparent 0%, var(--border-strong) 25%, var(--border-strong) 75%, transparent 100%);
+    }
+
+    .split-wall-badge {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--text-muted);
+      padding: 12px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      white-space: nowrap;
+    }
+
+    /* 10-Stage Pre-Decrypt Pipeline Strip */
+    .pipeline-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+    }
+
+    .pipeline-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+
+    .pipeline-header h3 {
+      font-family: var(--font-display);
+      font-size: 1.2rem;
+      font-weight: 700;
+      margin: 0;
+      letter-spacing: -0.02em;
+    }
+
+    .pipeline-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .gate-card {
+      padding: 13px 13px 12px;
+      border-radius: 10px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      transition: border-color 160ms ease, transform 160ms var(--ease-out);
+      position: relative;
+    }
+
+    .gate-card:hover {
+      border-color: var(--emerald-border);
+      transform: translateY(-2px);
+    }
+
+    .gate-card.is-decrypt {
+      border-color: var(--emerald-border);
+      background: linear-gradient(155deg, rgba(16, 185, 129, 0.12) 0%, var(--bg-inset) 100%);
+    }
+
+    .gate-card.is-scrub {
+      border-color: var(--cyan-border);
+      background: linear-gradient(155deg, rgba(6, 182, 212, 0.12) 0%, var(--bg-inset) 100%);
+    }
+
+    .gate-card.is-crimson-gate {
+      border-color: rgba(239, 68, 68, 0.28);
+    }
+
+    .gate-card.is-amber-gate {
+      border-color: rgba(245, 158, 11, 0.28);
+    }
+
+    .gate-num {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .gate-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+      line-height: 1.25;
+    }
+
+    .gate-desc {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    /* ==========================================================================
+       Real Keyveil Dual-Rail macOS Console Preview Section
+       ========================================================================== */
+    .console-shell-wrap {
+      position: relative;
+    }
+
+    .macos-window {
+      background: #090b10;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow:
+        0 34px 90px -22px rgba(0, 0, 0, 0.88),
+        0 0 0 1px rgba(255, 255, 255, 0.04) inset,
+        0 0 60px -24px rgba(16, 185, 129, 0.2);
+    }
+
+    .macos-titlebar {
+      height: 42px;
+      padding: 0 14px;
+      background: #0d1119;
+      border-bottom: 1px solid #1b2232;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .macos-dots {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .macos-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+    }
+
+    .macos-dot.red { background: #ef4444; opacity: 0.85; }
+    .macos-dot.yellow { background: #f59e0b; opacity: 0.85; }
+    .macos-dot.green { background: #10b981; opacity: 0.85; }
+
+    .macos-title-center {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      background: #070a10;
+      border: 1px solid #1b2232;
+      padding: 4px 12px;
+      border-radius: 7px;
+    }
+
+    .macos-title-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tray-toggle-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 7px;
+      border: 1px solid #263147;
+      background: #121825;
+      color: var(--text-secondary);
+      transition: all 140ms ease;
+    }
+
+    .tray-toggle-btn:hover, .tray-toggle-btn.is-open {
+      border-color: var(--emerald-border);
+      color: var(--emerald-bright);
+      background: rgba(16, 185, 129, 0.1);
+    }
+
+    /* Dual-Rail App Frame */
+    .kv-app-layout {
+      display: grid;
+      grid-template-columns: 274px minmax(0, 1fr);
+      min-height: 540px;
+      position: relative;
+    }
+
+    .kv-dual-sidebar {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid #1b2232;
+      background: #0e121b;
+    }
+
+    .kv-sidebar-brand {
+      height: 50px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #1b2232;
+      background: #0b0f17;
+    }
+
+    .kv-sidebar-brand-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 0.96rem;
+      letter-spacing: -0.02em;
+    }
+
+    .kv-sidebar-mid {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+
+    /* 56px Org Rail with Real Orbiting Snake Glow Border */
+    .kv-org-rail {
+      width: 56px;
+      flex-shrink: 0;
+      background: #07090e;
+      border-right: 1px solid #181f2e;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 0;
+    }
+
+    .kv-org-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .kv-org-tile-wrap {
+      position: relative;
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .kv-org-indicator {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 3px;
+      height: 0;
+      border-radius: 0 4px 4px 0;
+      background: var(--org-accent, #10b981);
+      opacity: 0;
+      transition: height 180ms var(--ease-out), opacity 150ms ease;
+    }
+
+    .kv-org-tile-wrap:hover .kv-org-indicator {
+      height: 12px;
+      opacity: 0.65;
+    }
+
+    .kv-org-tile-wrap.is-active .kv-org-indicator {
+      height: 22px;
+      opacity: 1;
+      box-shadow: 0 0 10px var(--org-accent, #10b981);
+    }
+
+    .kv-org-tile {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      border: 1px solid #1e2638;
+      background: #111520;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      isolation: isolate;
+      transition: border-radius 180ms var(--ease-out), background-color 150ms ease, color 150ms ease, transform 120ms ease;
+    }
+
+    .kv-org-tile:hover {
+      border-radius: 10px;
+      background: #181e2e;
+      color: var(--text-primary);
+    }
+
+    .kv-org-tile-wrap.is-active .kv-org-tile {
+      border-radius: 10px;
+      background: linear-gradient(145deg, var(--org-soft, rgba(16, 185, 129, 0.16)) 0%, #111520 100%);
+      color: var(--org-accent, #10b981);
+      border-color: var(--org-border, rgba(16, 185, 129, 0.36));
+      animation: kvOrgBreathe 3.8s ease-in-out infinite;
+    }
+
+    /* Orbiting luminous comet border (authentic Keyveil .kv-org-tile-snake) */
+    .kv-org-tile-wrap.is-active .kv-org-tile::before {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 1.75px;
+      pointer-events: none;
+      z-index: 2;
+      background: conic-gradient(
+        from var(--kv-snake-angle, 0deg),
+        transparent 0deg,
+        transparent 208deg,
+        rgba(16, 185, 129, 0.16) 256deg,
+        var(--org-border, rgba(16, 185, 129, 0.52)) 304deg,
+        var(--org-accent, #10b981) 338deg,
+        #d1fae5 352deg,
+        transparent 359deg,
+        transparent 360deg
+      );
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+      animation: kvSnakeOrbit 4.2s linear infinite;
+    }
+
+    @keyframes kvSnakeOrbit {
+      from { --kv-snake-angle: 0deg; }
+      to { --kv-snake-angle: 360deg; }
+    }
+
+    @keyframes kvOrgBreathe {
+      0%, 100% { box-shadow: 0 2px 10px -2px var(--org-glow, rgba(16, 185, 129, 0.25)); }
+      50% { box-shadow: 0 3px 18px -1px var(--org-glow, rgba(16, 185, 129, 0.45)); }
+    }
+
+    .kv-org-kbd {
+      position: absolute;
+      bottom: -5px;
+      right: 5px;
+      font-family: var(--font-mono);
+      font-size: 8px;
+      font-weight: 700;
+      padding: 1px 3px;
+      border-radius: 3px;
+      background: #0c1118;
+      border: 1px solid #263147;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .kv-rail-bottom {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid #181f2e;
+      width: 36px;
+    }
+
+    .kv-rail-icon-btn {
+      position: relative;
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 140ms ease;
+    }
+
+    .kv-rail-icon-btn:hover, .kv-rail-icon-btn.is-active {
+      background: #151c2b;
+      border-color: #243047;
+      color: var(--emerald-bright);
+    }
+
+    .kv-rail-badge {
+      position: absolute;
+      top: -3px;
+      right: -3px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--amber);
+      color: #1c1002;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 0 2px #07090e;
+    }
+
+    /* Project Navigation Pane */
+    .kv-project-pane {
+      flex: 1;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+      background: #0e121b;
+    }
+
+    .kv-org-header-card {
+      padding: 10px 11px;
+      border-radius: 10px;
+      border: 1px solid #1e273a;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, #111622 100%);
+    }
+
+    .kv-org-header-name {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .kv-org-header-meta {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .kv-project-select-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .kv-pane-label {
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 0 4px;
+    }
+
+    .kv-env-pills {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: #080b11;
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid #1b2232;
+    }
+
+    .kv-env-pill {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 4px 0;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      transition: all 140ms ease;
+    }
+
+    .kv-env-pill.is-active {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: var(--emerald-border);
+      color: var(--emerald-bright);
+    }
+
+    .kv-nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .kv-nav-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 0.8rem;
+      font-weight: 500;
+      text-align: left;
+      transition: all 140ms ease;
+    }
+
+    .kv-nav-btn:hover {
+      background: rgba(148, 163, 184, 0.06);
+      color: var(--text-primary);
+    }
+
+    .kv-nav-btn.is-active {
+      background: var(--emerald-soft);
+      border-color: var(--emerald-border);
+      color: var(--emerald-bright);
+      font-weight: 600;
+    }
+
+    .kv-nav-count {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: #080b11;
+      border: 1px solid #1f283b;
+      color: var(--text-muted);
+    }
+
+    .kv-nav-btn.is-active .kv-nav-count {
+      border-color: var(--emerald-border);
+      color: var(--emerald-bright);
+    }
+
+    /* Band 3 Sidebar Footer: ARMED · KEK v1 */
+    .kv-sidebar-footer {
+      border-top: 1px solid #1b2232;
+      background: #0b0f17;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .kv-operator-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .kv-avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: linear-gradient(145deg, #1b2436 0%, #101521 100%);
+      border: 1px solid #2b364d;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #e2e8f0;
+      flex-shrink: 0;
+    }
+
+    .kv-operator-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .kv-operator-name {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .kv-operator-sub {
+      font-family: var(--font-mono);
+      font-size: 0.63rem;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .kv-armed-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 9px;
+      border-radius: 7px;
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid var(--emerald-border);
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--emerald-bright);
+    }
+
+    .kv-armed-strip.is-killed {
+      background: var(--crimson-soft);
+      border-color: var(--crimson-border);
+      color: var(--crimson-bright);
+    }
+
+    /* Main Console Viewport */
+    .kv-console-main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: #090b10;
+      background-image: radial-gradient(circle, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    .kv-console-header {
+      padding: 13px 18px;
+      border-bottom: 1px solid #1b2232;
+      background: rgba(14, 18, 27, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .kv-breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+    .kv-breadcrumb strong {
+      color: var(--text-primary);
+    }
+
+    .kv-console-body {
+      padding: 18px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .kv-kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .kv-kpi {
+      padding: 11px 12px;
+      border-radius: 10px;
+      background: #101520;
+      border: 1px solid #1e2638;
+    }
+
+    .kv-kpi-label {
+      font-family: var(--font-mono);
+      font-size: 0.63rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .kv-kpi-val {
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .kv-table-card {
+      background: #0f141f;
+      border: 1px solid #1e2638;
+      border-radius: 11px;
+      overflow: hidden;
+      flex: 1;
+    }
+
+    .kv-table-head {
+      padding: 10px 14px;
+      border-bottom: 1px solid #1e2638;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #121826;
+      flex-wrap: wrap;
+    }
+
+    .kv-table-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .kv-feed-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .kv-feed-row {
+      display: grid;
+      grid-template-columns: 70px 84px minmax(0, 1.3fr) minmax(0, 0.9fr) 68px;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(30, 38, 56, 0.72);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+    }
+
+    .kv-feed-row:last-child {
+      border-bottom: none;
+    }
+
+    .kv-feed-row.is-new {
+      animation: kvLiveFlash 1.5s var(--ease-out);
+    }
+
+    @keyframes kvLiveFlash {
+      0% { background: rgba(16, 185, 129, 0.25); }
+      50% { background: rgba(6, 182, 212, 0.11); }
+      100% { background: transparent; }
+    }
+
+    .kv-decision-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.63rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 5px;
+      letter-spacing: 0.04em;
+    }
+
+    .kv-dec-allow { background: var(--emerald-soft); border: 1px solid var(--emerald-border); color: var(--emerald-bright); }
+    .kv-dec-redact { background: var(--cyan-soft); border: 1px solid var(--cyan-border); color: var(--cyan-bright); }
+    .kv-dec-hitl { background: var(--amber-soft); border: 1px solid var(--amber-border); color: var(--amber-bright); }
+    .kv-dec-honey { background: var(--crimson-soft); border: 1px solid var(--crimson-border); color: var(--crimson-bright); }
+
+    .kv-truncate {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* macOS Menu Bar Tray Popover inside Console */
+    .tray-popover {
+      display: none;
+      position: absolute;
+      top: 10px;
+      right: 14px;
+      width: 288px;
+      z-index: 30;
+      background: rgba(12, 17, 24, 0.96);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 13px;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.8);
+      padding: 13px;
+      animation: kvFadeSlide 180ms var(--ease-out);
+    }
+
+    .tray-popover.is-open {
+      display: block;
+    }
+
+    .tray-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 0.78rem;
+    }
+
+    .tray-row:last-child {
+      border-bottom: none;
+    }
+
+    /* ==========================================================================
+       Capabilities Bento Grid
+       ========================================================================== */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .bento-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      transition: border-color 180ms ease, transform 200ms var(--ease-out), box-shadow 220ms ease;
+    }
+
+    .bento-card:hover {
+      border-color: rgba(16, 185, 129, 0.34);
+      transform: translateY(-2px);
+      box-shadow: 0 18px 42px -20px rgba(0, 0, 0, 0.8), 0 0 24px -14px rgba(16, 185, 129, 0.25);
+    }
+
+    .span-7 { grid-column: span 7; }
+    .span-5 { grid-column: span 5; }
+    .span-4 { grid-column: span 4; }
+    .span-6 { grid-column: span 6; }
+    .span-8 { grid-column: span 8; }
+
+    .bento-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--emerald-soft);
+      border: 1px solid var(--emerald-border);
+      color: var(--emerald-bright);
+      margin-bottom: 14px;
+    }
+
+    .bento-icon.is-cyan {
+      background: var(--cyan-soft);
+      border-color: var(--cyan-border);
+      color: var(--cyan-bright);
+    }
+
+    .bento-icon.is-amber {
+      background: var(--amber-soft);
+      border-color: var(--amber-border);
+      color: var(--amber-bright);
+    }
+
+    .bento-icon.is-crimson {
+      background: var(--crimson-soft);
+      border-color: var(--crimson-border);
+      color: var(--crimson-bright);
+    }
+
+    .bento-title {
+      font-family: var(--font-display);
+      font-size: 1.22rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0 0 8px;
+    }
+
+    .bento-desc {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      margin: 0;
+      line-height: 1.62;
+    }
+
+    .crypto-stack {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      padding: 12px;
+      border-radius: 11px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+    }
+
+    .crypto-tier {
+      padding: 10px;
+      border-radius: 8px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+    }
+
+    .crypto-tier-k {
+      font-size: 0.62rem;
+      color: var(--emerald-bright);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .crypto-tier-v {
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .crypto-tier-s {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .chip-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .tech-chip {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+
+    .tech-chip.em { border-color: var(--emerald-border); color: var(--emerald-bright); background: rgba(16, 185, 129, 0.07); }
+    .tech-chip.cy { border-color: var(--cyan-border); color: var(--cyan-bright); background: rgba(6, 182, 212, 0.07); }
+
+    /* ==========================================================================
+       60-Second Integration Switcher
+       ========================================================================== */
+    .quickstart-shell {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-xl);
+      overflow: hidden;
+      box-shadow: 0 26px 70px -24px rgba(0, 0, 0, 0.76);
+    }
+
+    .qs-tabs-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--bg-raised);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .qs-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .qs-tab {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 8px 13px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      transition: all 150ms ease;
+    }
+
+    .qs-tab:hover {
+      color: var(--text-primary);
+      background: rgba(148, 163, 184, 0.06);
+    }
+
+    .qs-tab.is-active {
+      background: var(--emerald-soft);
+      border-color: var(--emerald-border);
+      color: var(--emerald-bright);
+    }
+
+    .qs-copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-inset);
+      color: var(--text-primary);
+      transition: all 140ms ease;
+    }
+
+    .qs-copy-btn:hover {
+      border-color: var(--emerald-border);
+      color: var(--emerald-bright);
+    }
+
+    .qs-copy-btn.is-copied {
+      background: var(--emerald-soft);
+      border-color: var(--emerald);
+      color: var(--emerald-bright);
+    }
+
+    .qs-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.85fr);
+    }
+
+    .qs-code-wrap {
+      padding: 22px 24px;
+      background: var(--bg-inset);
+      overflow-x: auto;
+    }
+
+    .qs-pre {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      line-height: 1.7;
+      color: #dbeafe;
+      white-space: pre;
+    }
+
+    .qs-aside {
+      padding: 22px 24px;
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      background: var(--bg-surface);
+    }
+
+    .qs-aside h4 {
+      font-family: var(--font-display);
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin: 0 0 8px;
+    }
+
+    .qs-aside p {
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+      margin: 0 0 14px;
+      line-height: 1.6;
+    }
+
+    .qs-notes {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 9px;
+      font-size: 0.83rem;
+      color: var(--text-secondary);
+    }
+
+    .qs-notes li {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+
+    .qs-notes code {
+      color: var(--cyan-bright);
+      font-size: 0.77rem;
+    }
+
+    /* ==========================================================================
+       Honest Comparison Table
+       ========================================================================== */
+    .table-wrap {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--bg-surface);
+      overflow-x: auto;
+      box-shadow: 0 20px 55px -24px rgba(0, 0, 0, 0.72);
+    }
+
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 820px;
+      font-size: 0.85rem;
+    }
+
+    .compare-table th,
+    .compare-table td {
+      padding: 14px 16px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    .compare-table thead th {
+      font-family: var(--font-display);
+      font-size: 0.9rem;
+      font-weight: 700;
+      background: var(--bg-raised);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .compare-table thead th.col-keyveil {
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.18) 0%, rgba(16, 185, 129, 0.06) 100%);
+      color: var(--emerald-bright);
+      border-left: 1px solid var(--emerald-border);
+      border-right: 1px solid var(--emerald-border);
+    }
+
+    .compare-table tbody td.col-keyveil {
+      background: rgba(16, 185, 129, 0.045);
+      border-left: 1px solid rgba(16, 185, 129, 0.22);
+      border-right: 1px solid rgba(16, 185, 129, 0.22);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .compare-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .compare-table tbody tr:hover td {
+      background: rgba(148, 163, 184, 0.03);
+    }
+
+    .compare-table tbody tr:hover td.col-keyveil {
+      background: rgba(16, 185, 129, 0.08);
+    }
+
+    .cap-name {
+      font-weight: 600;
+      color: var(--text-primary);
+      max-width: 320px;
+    }
+
+    .cmp-yes {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--emerald-bright);
+    }
+
+    .cmp-partial {
+      color: var(--text-secondary);
+    }
+
+    .cmp-no {
+      color: var(--text-muted);
+    }
+
+    /* ==========================================================================
+       Closing CTA & Footer
+       ========================================================================== */
+    .cta-banner {
+      position: relative;
+      border-radius: 22px;
+      border: 1px solid var(--emerald-border);
+      background:
+        radial-gradient(ellipse 680px 300px at 18% 0%, rgba(16, 185, 129, 0.16), transparent 68%),
+        radial-gradient(ellipse 560px 260px at 88% 100%, rgba(6, 182, 212, 0.12), transparent 68%),
+        var(--bg-surface);
+      padding: 52px 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+      flex-wrap: wrap;
+      overflow: hidden;
+    }
+
+    .cta-banner h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.8rem, 3.2vw, 2.5rem);
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      line-height: 1.1;
+      margin: 0 0 12px;
+      max-width: 620px;
+    }
+
+    .cta-banner p {
+      color: var(--text-secondary);
+      margin: 0;
+      max-width: 560px;
+      font-size: 0.98rem;
+    }
+
+    .footer {
+      border-top: 1px solid var(--border);
+      padding: 46px 0 54px;
+      background: rgba(5, 8, 13, 0.92);
+    }
+
+    .footer-grid {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 32px;
+      flex-wrap: wrap;
+    }
+
+    .footer-meta {
+      max-width: 380px;
+    }
+
+    .footer-meta p {
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      margin: 12px 0 0;
+      line-height: 1.6;
+    }
+
+    .footer-links-wrap {
+      display: flex;
+      gap: 52px;
+      flex-wrap: wrap;
+    }
+
+    .footer-col h5 {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin: 0 0 12px;
+    }
+
+    .footer-col ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 8px;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+    }
+
+    .footer-col a:hover {
+      color: var(--emerald-bright);
+    }
+
+    .footer-bottom {
+      margin-top: 34px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+    /* ==========================================================================
+       Staggered Scroll & Entry Reveal Animations
+       ========================================================================== */
+    .reveal {
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 560ms var(--ease-out), transform 560ms var(--ease-out);
+    }
+
+    .reveal.is-visible {
+      opacity: 1;
+      transform: none;
+    }
+
+    .delay-1 { transition-delay: 70ms; }
+    .delay-2 { transition-delay: 140ms; }
+    .delay-3 { transition-delay: 210ms; }
+    .delay-4 { transition-delay: 280ms; }
+
+    /* ==========================================================================
+       Responsive Breakpoints (1440px -> Tablet -> Mobile)
+       ========================================================================== */
+    @media (max-width: 1120px) {
+      .hero-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 36px;
+      }
+
+      .hero-lead {
+        max-width: 660px;
+      }
+
+      .pipeline-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .qs-body {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .qs-aside {
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+
+      .span-7, .span-5, .span-4, .span-6, .span-8 {
+        grid-column: span 6;
+      }
+    }
+
+    @media (max-width: 900px) {
+      .nav-links, .nav-status-pill {
+        display: none;
+      }
+
+      .nav-mobile-toggle {
+        display: inline-flex;
+      }
+
+      .split-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .split-wall {
+        flex-direction: row;
+        padding: 4px 0;
+      }
+
+      .split-wall-line {
+        height: 1px;
+        width: auto;
+      }
+
+      .split-wall-badge {
+        writing-mode: horizontal-tb;
+        transform: none;
+        padding: 5px 14px;
+      }
+
+      .kv-app-layout {
+        grid-template-columns: 1fr;
+      }
+
+      .kv-dual-sidebar {
+        border-right: none;
+        border-bottom: 1px solid #1b2232;
+      }
+
+      .kv-sidebar-mid {
+        flex-direction: column;
+      }
+
+      .kv-org-rail {
+        width: 100%;
+        flex-direction: row;
+        padding: 10px 14px;
+        border-right: none;
+        border-bottom: 1px solid #181f2e;
+      }
+
+      .kv-org-stack {
+        flex-direction: row;
+        width: auto;
+      }
+
+      .kv-org-tile-wrap {
+        width: auto;
+      }
+
+      .kv-org-indicator {
+        display: none;
+      }
+
+      .kv-rail-bottom {
+        flex-direction: row;
+        border-top: none;
+        padding-top: 0;
+        width: auto;
+      }
+
+      .kv-kpi-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .span-7, .span-5, .span-4, .span-6, .span-8 {
+        grid-column: span 12;
+      }
+
+      .crypto-stack {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .section {
+        padding: 68px 0;
+      }
+
+      .hero {
+        padding: 36px 0 64px;
+      }
+
+      .hero-pill {
+        font-size: 0.65rem;
+        letter-spacing: 0.03em;
+        padding: 6px 11px;
+      }
+
+      .hero-invariants {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .sim-scenarios {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .sim-pipeline {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .sim-body {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .sim-pane + .sim-pane {
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+
+      .pipeline-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .kv-feed-row {
+        grid-template-columns: 62px 76px minmax(0, 1fr);
+      }
+
+      .kv-feed-col-hide-sm {
+        display: none;
+      }
+
+      .cta-banner {
+        padding: 34px 24px;
+      }
+
+      .nav-actions .btn-secondary {
+        display: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+      .reveal {
+        opacity: 1;
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-frame">
+    <!-- ======================================================================
+         TOP NAVIGATION
+         ====================================================================== -->
+    <header class="navbar">
+      <div class="container navbar-inner">
+        <a href="#" class="brand" aria-label="Keyveil Home">
+          <span class="brand-shield">
+            <svg width="32" height="32" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="kv-nav-stroke" x1="12" y1="8" x2="52" y2="57" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#10b981" />
+                  <stop offset="100%" stop-color="#06b6d4" />
+                </linearGradient>
+                <linearGradient id="kv-nav-fill" x1="32" y1="10" x2="32" y2="56" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#10b981" stop-opacity="0.22" />
+                  <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.05" />
+                </linearGradient>
+              </defs>
+              <path d="M32 6L54 15.5V31.5C54 44.8 44.6 55.2 32 59C19.4 55.2 10 44.8 10 31.5V15.5L32 6Z" fill="url(#kv-nav-fill)" stroke="url(#kv-nav-stroke)" stroke-width="2.4" stroke-linejoin="round" />
+              <path d="M32 14L46.5 20.4V31.3C46.5 40.2 40.3 47.4 32 50.3C23.7 47.4 17.5 40.2 17.5 31.3V20.4L32 14Z" stroke="#06b6d4" stroke-opacity="0.42" stroke-width="1.2" stroke-dasharray="3 2.5" />
+              <circle cx="32" cy="28.5" r="5.2" fill="#10b981" />
+              <path d="M29.4 32.4L27.8 43.2H36.2L34.6 32.4H29.4Z" fill="#06b6d4" />
+              <line x1="17" y1="31.5" x2="23.5" y2="31.5" stroke="#10b981" stroke-opacity="0.55" stroke-width="1.4" />
+              <line x1="40.5" y1="31.5" x2="47" y2="31.5" stroke="#06b6d4" stroke-opacity="0.55" stroke-width="1.4" />
+            </svg>
+          </span>
+          <span class="brand-name">Keyveil</span>
+          <span class="brand-tag">MIT</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary Navigation">
+          <a href="#planes">Token Split</a>
+          <a href="#console">Desktop Console</a>
+          <a href="#architecture">Architecture</a>
+          <a href="#quickstart">Quickstart</a>
+          <a href="#compare">Compare</a>
+        </nav>
+
+        <div class="nav-actions">
+          <div class="nav-status-pill" id="navStatusPill" title="Synced with the live proxy simulator below">
+            <span class="pulse-dot" id="navStatusDot"></span>
+            <span id="navStatusText">ARMED · KEK v1</span>
+          </div>
+          <a href="https://github.com/zhukapp/keyveil" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
+            GitHub
+          </a>
+          <a href="#quickstart" class="btn btn-primary btn-sm">Deploy in 60s</a>
+          <button type="button" class="nav-mobile-toggle" id="mobileMenuBtn" aria-label="Toggle Menu" aria-expanded="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="mobile-drawer" id="mobileDrawer">
+        <a href="#planes">Token Split &amp; Policy Pipeline</a>
+        <a href="#console">Native macOS Console</a>
+        <a href="#architecture">Cryptographic Architecture</a>
+        <a href="#quickstart">60-Second Quickstart</a>
+        <a href="#compare">Feature Comparison</a>
+        <div class="mobile-drawer-actions">
+          <a href="#quickstart" class="btn btn-primary btn-sm" style="flex:1">Deploy Docker</a>
+          <a href="https://github.com/zhukapp/keyveil" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="flex:1">GitHub Repo</a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- ====================================================================
+           HERO + LIVE PROXY & SCRUBBER SIMULATOR
+           ==================================================================== -->
+      <section class="hero">
+        <div class="container hero-grid">
+          <!-- Left Column: Thesis & Direct CTAs -->
+          <div class="reveal is-visible">
+            <div class="hero-pill">
+              <span class="pulse-dot"></span>
+              SELF-HOSTED ZERO-EXPOSURE SECRETS PROXY · MIT
+            </div>
+
+            <h1 class="hero-h1">
+              Access without<br />
+              <span class="accent-text">possession.</span>
+            </h1>
+
+            <p class="hero-lead">
+              Store API keys, OAuth tokens, and cookies once in a <strong>strict write-only encrypted vault</strong>. Humans, CI runners, apps, and AI agents (Claude Code, Cursor, custom agents) only ever hold revocable proxy tokens (<code>kvp_...</code>) — <strong>never raw credentials</strong>.
+            </p>
+
+            <div class="hero-ctas">
+              <a href="#quickstart" class="btn btn-primary" id="heroDeployBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                Deploy Single Container
+              </a>
+              <a href="https://github.com/zhukapp/keyveil/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Download macOS App (.dmg)
+              </a>
+              <a href="https://github.com/zhukapp/keyveil" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+                GitHub
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M7 7h10v10"/></svg>
+              </a>
+            </div>
+
+            <div class="hero-docker-chip">
+              <span class="prompt-dollar">$</span>
+              <span id="heroPullCmd">docker pull ghcr.io/zhukapp/keyveil:latest</span>
+              <button type="button" id="heroPullCopy">Copy</button>
+            </div>
+
+            <div class="hero-invariants">
+              <div class="invariant-item">
+                <div class="invariant-val"><span class="dot-em"></span>Write-Only Vault</div>
+                <div class="invariant-label">3-tier AES-256-GCM + Row AAD, zero plaintext readback</div>
+              </div>
+              <div class="invariant-item">
+                <div class="invariant-val"><span class="dot-cy"></span>Drop-In Proxy /r/:slug/*</div>
+                <div class="invariant-label">Works with OpenAI &amp; Anthropic SDKs, zero OS CA certs</div>
+              </div>
+              <div class="invariant-item">
+                <div class="invariant-val"><span class="dot-em"></span>Single SQLite Container</div>
+                <div class="invariant-label">WAL mode, --read-only, --cap-drop ALL, amd64 &amp; arm64</div>
+              </div>
+              <div class="invariant-item">
+                <div class="invariant-val"><span class="dot-cy"></span>Native macOS App + MCP</div>
+                <div class="invariant-label">Tauri 2 OS Keychain console &amp; 2-tool data-plane MCP</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: SIGNATURE INTERACTIVE #1 — Live Proxy & Scrubber Simulator -->
+          <div class="reveal is-visible delay-1">
+            <div class="sim-deck" id="simDeck">
+              <!-- Simulator Top Bar -->
+              <div class="sim-topbar">
+                <div class="sim-title-group">
+                  <span class="pulse-dot" id="simLed"></span>
+                  <span class="sim-title">DATA PLANE SIMULATOR</span>
+                  <span class="sim-port">127.0.0.1:4040</span>
+                </div>
+                <button type="button" class="kill-switch-btn" id="killSwitchToggle" aria-pressed="false">
+                  <span class="kill-switch-led"></span>
+                  <span id="killSwitchLabel">KILL SWITCH: ARMED</span>
+                </button>
+              </div>
+
+              <!-- 4 Clickable Scenarios -->
+              <div class="sim-scenarios" role="tablist" aria-label="Proxy Simulation Scenarios">
+                <button type="button" class="sim-tab is-active" role="tab" aria-selected="true" data-scenario="openai">
+                  <span class="sim-tab-code">01 · REVERSE PROXY</span>
+                  <span class="sim-tab-label">OpenAI Agent Call</span>
+                </button>
+                <button type="button" class="sim-tab" role="tab" aria-selected="false" data-scenario="stripe">
+                  <span class="sim-tab-code">02 · HITL GATE</span>
+                  <span class="sim-tab-label">Stripe Refund</span>
+                </button>
+                <button type="button" class="sim-tab" role="tab" aria-selected="false" data-scenario="reflection">
+                  <span class="sim-tab-code">03 · ANTI-REFLECT</span>
+                  <span class="sim-tab-label">Echo Scrubber</span>
+                </button>
+                <button type="button" class="sim-tab" role="tab" aria-selected="false" data-scenario="kill">
+                  <span class="sim-tab-code">04 · BREAK-GLASS</span>
+                  <span class="sim-tab-label">Kill Switch (0ms)</span>
+                </button>
+              </div>
+
+              <!-- 4-Stage Pipeline Visualizer -->
+              <div class="sim-pipeline" id="simPipeline">
+                <div class="pipe-node" id="pipe1">
+                  <div class="pipe-node-step"><span>01 CALLER</span><span id="pipe1Tag">OK</span></div>
+                  <div class="pipe-node-name">Data-Plane Token</div>
+                  <div class="pipe-node-detail" id="pipe1Detail">kvp_openai_9c4e…</div>
+                </div>
+                <div class="pipe-node" id="pipe2">
+                  <div class="pipe-node-step"><span>02 POLICY</span><span id="pipe2Tag">PASS</span></div>
+                  <div class="pipe-node-name">Pre-Decrypt Gate</div>
+                  <div class="pipe-node-detail" id="pipe2Detail">Host + SSRF + RPM</div>
+                </div>
+                <div class="pipe-node" id="pipe3">
+                  <div class="pipe-node-step"><span>03 VAULT</span><span id="pipe3Tag">RAM</span></div>
+                  <div class="pipe-node-name">Decrypt &amp; Inject</div>
+                  <div class="pipe-node-detail" id="pipe3Detail">Bearer sk-••••9f2a</div>
+                </div>
+                <div class="pipe-node" id="pipe4">
+                  <div class="pipe-node-step"><span>04 SCRUBBER</span><span id="pipe4Tag">CLEAN</span></div>
+                  <div class="pipe-node-name">Stream Scrubber</div>
+                  <div class="pipe-node-detail" id="pipe4Detail">0 redactions</div>
+                </div>
+              </div>
+
+              <!-- Interactive Kill Switch Override Banner (visible whenever Kill Switch is ON) -->
+              <div class="sim-kill-bar" id="simKillBar">
+                <div class="sim-hitl-text">
+                  <strong style="color:#fecaca;">Global Kill Switch Engaged — Halting All Scenarios in 0ms</strong>
+                  <small style="color:var(--crimson-bright);">Click any scenario tab above to verify Gate 01 blocks every route before decrypt, or disarm to resume.</small>
+                </div>
+                <button type="button" class="btn-kill-disarm" id="simKillDisarmBtn">Disarm Kill Switch</button>
+              </div>
+
+              <!-- Interactive HITL Approval Bar (visible on Stripe scenario) -->
+              <div class="sim-hitl-bar" id="simHitlBar">
+                <div class="sim-hitl-text">
+                  <strong id="hitlHeadline">Human-in-the-Loop Gate Paused Before Decrypt</strong>
+                  <small id="hitlSub">apr_8f31c9 · Justification: "Customer requested partial refund on ticket #4812"</small>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <button type="button" class="btn-hitl-approve" id="hitlApproveBtn">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                    Approve 1-Time JIT
+                  </button>
+                  <button type="button" class="btn-hitl-reset" id="hitlResetBtn" style="display:none;">Reset Gate</button>
+                </div>
+              </div>
+
+              <!-- Request & Response Panes -->
+              <div class="sim-body">
+                <div class="sim-pane">
+                  <div class="sim-pane-head">
+                    <span class="sim-pane-title">1. Agent Request (Zero Raw Key)</span>
+                    <span class="badge" id="simRouteBadge">/r/openai/*</span>
+                  </div>
+                  <pre class="sim-code" id="simReqCode"></pre>
+                  <div class="sim-inject-box" id="simInjectBox">
+                    <div class="sim-inject-label">
+                      <span>KEYVEIL MEMORY INJECTION</span>
+                      <span id="simInjectState" style="color:var(--emerald-bright);">DECRYPTED IN RAM</span>
+                    </div>
+                    <div id="simInjectContent"></div>
+                  </div>
+                </div>
+
+                <div class="sim-pane">
+                  <div class="sim-pane-head">
+                    <span class="sim-pane-title">2. Scrubbed Agent Response</span>
+                    <span class="badge badge-emerald" id="simDecisionBadge">200 ALLOW</span>
+                  </div>
+                  <pre class="sim-code" id="simResCode"></pre>
+                </div>
+              </div>
+
+              <!-- Telemetry Footer -->
+              <div class="sim-footer">
+                <div class="sim-metrics">
+                  <span class="sim-metric">Decision: <strong id="simMetaDecision">allow</strong></span>
+                  <span class="sim-metric">Latency: <strong id="simMetaLatency">142ms</strong></span>
+                  <span class="sim-metric">Redactions: <strong id="simMetaRedactions">0</strong></span>
+                  <span class="sim-metric">Audit Hash: <strong id="simMetaHash">sha256:9f41…c8e2</strong></span>
+                </div>
+                <button type="button" class="sim-replay-btn" id="simReplayBtn">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                  Replay
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           TOKEN SPLIT & 10-STEP PRE-DECRYPT PIPELINE
+           ==================================================================== -->
+      <section class="section section-divider" id="planes">
+        <div class="container">
+          <div class="section-header reveal">
+            <div class="eyebrow">Cryptographic Isolation</div>
+            <h2 class="section-title">Two Planes. Hard 403 Boundary.</h2>
+            <p class="section-subtitle">
+              Keyveil enforces a strict cryptographic split between human operators and runtime callers, then executes every policy, SSRF, and HITL check <strong>before a single secret byte is decrypted</strong>.
+            </p>
+          </div>
+
+          <div class="split-grid reveal">
+            <!-- Control Plane Card -->
+            <div class="plane-card is-control">
+              <div class="plane-token-prefix">kvo_...</div>
+              <h3 class="plane-title">Control Plane <span class="mono" style="font-size:0.85rem;color:var(--text-muted);font-weight:500;">/api/v1/*</span></h3>
+              <p class="plane-desc">
+                For human operators managing <strong>Organizations → Projects → Environments → Keys</strong> via the Web Dashboard, Native macOS Desktop App, or Admin CLI.
+              </p>
+              <ul class="plane-list">
+                <li><span style="color:var(--emerald-bright);">▸</span><span><strong>Write-Only Vault:</strong> Create, rotate, and version secrets across 7 auth types; UI &amp; API only ever return masked fingerprints (<code>sk-p••••9f2a</code>).</span></li>
+                <li><span style="color:var(--emerald-bright);">▸</span><span><strong>Operator Security:</strong> Browser sessions use <code>HttpOnly; SameSite=Lax</code> cookies + mandatory <code>X-Keyveil-CSRF</code>; Desktop stores <code>kvo_...</code> in macOS Keychain.</span></li>
+                <li><span style="color:var(--emerald-bright);">▸</span><span><strong>Governance:</strong> Approve/deny HITL requests, flip per-agent or Global Kill Switches, scope tokens to <code>allowedOrgIds</code>, and verify hash-chained audits.</span></li>
+              </ul>
+              <div class="plane-deny-box">
+                <span style="color:var(--crimson-bright);font-weight:700;">403 BLOCKED</span>
+                <span>Strictly rejected on Data Plane (<code>/r/*</code>, <code>/v1/proxy</code>). Never returns plaintext.</span>
+              </div>
+            </div>
+
+            <!-- Isolation Wall -->
+            <div class="split-wall" aria-hidden="true">
+              <div class="split-wall-line"></div>
+              <div class="split-wall-badge">ZERO BLEED · 403 ENFORCED</div>
+              <div class="split-wall-line"></div>
+            </div>
+
+            <!-- Data Plane Card -->
+            <div class="plane-card is-data">
+              <div class="plane-token-prefix">kvp_... <span style="font-size:0.75rem;opacity:0.78;">/ kvp_honey_...</span></div>
+              <h3 class="plane-title">Data Plane <span class="mono" style="font-size:0.85rem;color:var(--text-muted);font-weight:500;">/r/:slug/* &amp; /v1/proxy</span></h3>
+              <p class="plane-desc">
+                For apps, CI jobs, OpenAI/Anthropic SDKs, and coding agents via <code>@keyveil/sdk</code> or the Data-Plane-Only <code>@keyveil/mcp</code> server.
+              </p>
+              <ul class="plane-list">
+                <li><span style="color:var(--cyan-bright);">▸</span><span><strong>Drop-In Reverse Proxy:</strong> Point <code>OPENAI_BASE_URL</code> or <code>ANTHROPIC_BASE_URL</code> at <code>/r/:slug/*</code> — zero code rewrites and zero OS CA certificates.</span></li>
+                <li><span style="color:var(--cyan-bright);">▸</span><span><strong>Hardened Explicit Gateway:</strong> Call <code>/v1/proxy</code> with <code>X-Target-Url</code>, mandatory <code>allowedHosts</code>, <code>{{vault:&lt;alias&gt;}}</code>, and <code>allowedLocations</code> pinning.</span></li>
+                <li><span style="color:var(--cyan-bright);">▸</span><span><strong>2-Tool Safe MCP:</strong> <code>@keyveil/mcp</code> exposes only <code>keyveil_whoami</code> and <code>keyveil_proxy_request</code> — zero vault-mutation or admin tools.</span></li>
+              </ul>
+              <div class="plane-deny-box">
+                <span style="color:var(--crimson-bright);font-weight:700;">403 BLOCKED</span>
+                <span>Strictly rejected on Control Plane (<code>/api/v1/*</code>) and refused locally by <code>keyveil login</code>.</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 10-Stage Authorize-Before-Decrypt Pipeline -->
+          <div class="pipeline-box reveal">
+            <div class="pipeline-header">
+              <div>
+                <div class="eyebrow eyebrow-cyan" style="margin-bottom:4px;">Authorize-Before-Decrypt Invariant</div>
+                <h3>Every Data-Plane Request Passes 8 Pre-Decrypt Gates First</h3>
+              </div>
+              <span class="badge badge-emerald">Plaintext stays encrypted on any failure</span>
+            </div>
+
+            <div class="pipeline-grid">
+              <div class="gate-card is-crimson-gate">
+                <div class="gate-num"><span>GATE 01</span><span style="color:var(--crimson-bright);">0ms</span></div>
+                <div class="gate-title">Global Kill Switch</div>
+                <div class="gate-desc">Immediate 503 cutoff across every agent &amp; route.</div>
+              </div>
+              <div class="gate-card">
+                <div class="gate-num"><span>GATE 02</span><span>SHA-256</span></div>
+                <div class="gate-title">Token Hash Lookup</div>
+                <div class="gate-desc">Digest lookup in SQLite WAL; instant revocation, no JWT TTL.</div>
+              </div>
+              <div class="gate-card is-crimson-gate">
+                <div class="gate-num"><span>GATE 03</span><span style="color:var(--crimson-bright);">CANARY</span></div>
+                <div class="gate-title">Honey Token Trap</div>
+                <div class="gate-desc"><code>kvp_honey_...</code> denies 403 &amp; fires signed alert webhook.</div>
+              </div>
+              <div class="gate-card">
+                <div class="gate-num"><span>GATE 04</span><span>LIVENESS</span></div>
+                <div class="gate-title">Grant &amp; CIDR Check</div>
+                <div class="gate-desc">Per-agent kill switch, expiry, <code>maxUses</code>, <code>trustedCidrs</code>.</div>
+              </div>
+              <div class="gate-card">
+                <div class="gate-num"><span>GATE 05</span><span>POLICY</span></div>
+                <div class="gate-title">Host, Method &amp; Path</div>
+                <div class="gate-desc">Normalized path globs, <code>allowedHosts</code>, <code>allowedLocations</code>.</div>
+              </div>
+              <div class="gate-card">
+                <div class="gate-num"><span>GATE 06</span><span>QUOTA</span></div>
+                <div class="gate-title">Sliding Rate Limits</div>
+                <div class="gate-desc">Per-grant RPM &amp; daily caps block runaway agent loops.</div>
+              </div>
+              <div class="gate-card">
+                <div class="gate-num"><span>GATE 07</span><span>DNS</span></div>
+                <div class="gate-title">Post-DNS SSRF Guard</div>
+                <div class="gate-desc">Blocks IPv4/IPv6 loopback, RFC1918, CGNAT &amp; 169.254 metadata.</div>
+              </div>
+              <div class="gate-card is-amber-gate">
+                <div class="gate-num"><span>GATE 08</span><span style="color:var(--amber-bright);">HITL</span></div>
+                <div class="gate-title">1-Time &amp; JIT Approval</div>
+                <div class="gate-desc">Returns 403 <code>approval_required</code> until human approves.</div>
+              </div>
+              <div class="gate-card is-decrypt">
+                <div class="gate-num"><span style="color:var(--emerald-bright);">STAGE 09</span><span style="color:var(--emerald-bright);">DECRYPT</span></div>
+                <div class="gate-title">RAM Unwrap &amp; Inject</div>
+                <div class="gate-desc">Verifies AES-256-GCM Row AAD, strips <code>kvp_...</code>, injects secret.</div>
+              </div>
+              <div class="gate-card is-scrub">
+                <div class="gate-num"><span style="color:var(--cyan-bright);">STAGE 10</span><span style="color:var(--cyan-bright);">SCRUB</span></div>
+                <div class="gate-title">Manual Redirect &amp; Scrub</div>
+                <div class="gate-desc"><code>redirect: manual</code>, strips cookies, scrubs SSE/raw/URL/Base64.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SIGNATURE INTERACTIVE #2 — REAL KEYVEIL MACOS CONSOLE PREVIEW
+           ==================================================================== -->
+      <section class="section section-divider" id="console">
+        <div class="container">
+          <div class="section-header-split reveal">
+            <div>
+              <div class="eyebrow">Native Tauri 2 Desktop + Web Console</div>
+              <h2 class="section-title">Dual-Rail Obsidian Command Deck</h2>
+              <p class="section-subtitle">
+                Operate multiple organizations with <code>⌘1</code>–<code>⌘9</code> rail switching, live Server-Sent Events telemetry, one-click HITL approvals, and a native macOS Menu Bar tray — with <code>kvo_...</code> tokens locked in <strong>macOS Keychain</strong> behind a zero-CORS Rust HTTP bridge.
+              </p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <a href="https://github.com/zhukapp/keyveil/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Download Keyveil.dmg (v1.1.0)
+              </a>
+              <span class="badge badge-cyan">Zero-CORS Rust Bridge</span>
+              <span class="badge">macOS Keychain</span>
+            </div>
+          </div>
+
+          <div class="console-shell-wrap reveal">
+            <div class="macos-window">
+              <!-- macOS Titlebar -->
+              <div class="macos-titlebar">
+                <div class="macos-dots" aria-hidden="true">
+                  <span class="macos-dot red"></span>
+                  <span class="macos-dot yellow"></span>
+                  <span class="macos-dot green"></span>
+                </div>
+                <div class="macos-title-center">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  <span>Keyveil.app</span>
+                  <span style="color:var(--text-muted);">·</span>
+                  <span style="color:var(--emerald-bright);">Keychain kvo_op_4a9c…</span>
+                  <span style="color:var(--text-muted);">→</span>
+                  <span>http://localhost:4040</span>
+                </div>
+                <div class="macos-title-actions">
+                  <button type="button" class="tray-toggle-btn" id="trayToggleBtn" aria-expanded="false">
+                    <svg width="13" height="13" viewBox="0 0 64 64" fill="none"><path d="M32 6L54 15.5V31.5C54 44.8 44.6 55.2 32 59C19.4 55.2 10 44.8 10 31.5V15.5L32 6Z" stroke="#10b981" stroke-width="5"/><circle cx="32" cy="29" r="6" fill="#10b981"/></svg>
+                    Menu Bar Tray
+                  </button>
+                </div>
+              </div>
+
+              <!-- Interactive Dual-Rail App Frame -->
+              <div class="kv-app-layout">
+                <!-- Menu Bar Tray Floating Popover -->
+                <div class="tray-popover" id="trayPopover" role="dialog" aria-label="macOS Menu Bar Tray Preview">
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+                    <span class="mono" style="font-size:0.72rem;font-weight:700;color:var(--text-primary);display:flex;align-items:center;gap:6px;">
+                      <span class="pulse-dot" id="trayLed"></span>
+                      Keyveil Menu Bar
+                    </span>
+                    <span class="mono" style="font-size:0.65rem;color:var(--text-muted);">Tauri 2 Native</span>
+                  </div>
+                  <div class="tray-row">
+                    <span style="color:var(--text-secondary);">Active Server</span>
+                    <span class="mono" style="font-size:0.72rem;color:var(--emerald-bright);">localhost:4040</span>
+                  </div>
+                  <div class="tray-row">
+                    <span style="color:var(--text-secondary);">Token Storage</span>
+                    <span class="mono" style="font-size:0.72rem;">macOS Keychain</span>
+                  </div>
+                  <div class="tray-row">
+                    <span style="color:var(--text-secondary);">Pending HITL</span>
+                    <span class="badge badge-amber" id="trayHitlCount" style="padding:2px 7px;">1 pending</span>
+                  </div>
+                  <div class="tray-row" style="padding-top:10px;">
+                    <span style="color:var(--text-secondary);">Global Kill Switch</span>
+                    <button type="button" class="kill-switch-btn" id="trayKillBtn" style="padding:4px 8px;font-size:0.67rem;">
+                      <span class="kill-switch-led"></span>
+                      <span id="trayKillText">ENGAGE</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Left Dual-Rail Sidebar -->
+                <aside class="kv-dual-sidebar" aria-label="Keyveil Console Sidebar">
+                  <!-- Band 1: Brand Bar -->
+                  <div class="kv-sidebar-brand">
+                    <div class="kv-sidebar-brand-left">
+                      <svg width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                        <defs>
+                          <linearGradient id="kv-app-stroke" x1="12" y1="8" x2="52" y2="57" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#10b981" />
+                            <stop offset="100%" stop-color="#06b6d4" />
+                          </linearGradient>
+                        </defs>
+                        <path d="M32 6L54 15.5V31.5C54 44.8 44.6 55.2 32 59C19.4 55.2 10 44.8 10 31.5V15.5L32 6Z" fill="rgba(16,185,129,0.16)" stroke="url(#kv-app-stroke)" stroke-width="2.6" stroke-linejoin="round" />
+                        <path d="M32 14L46.5 20.4V31.3C46.5 40.2 40.3 47.4 32 50.3C23.7 47.4 17.5 40.2 17.5 31.3V20.4L32 14Z" stroke="#06b6d4" stroke-opacity="0.4" stroke-width="1.3" stroke-dasharray="3 2.5" />
+                        <circle cx="32" cy="28.5" r="5.2" fill="#10b981" />
+                        <path d="M29.4 32.4L27.8 43.2H36.2L34.6 32.4H29.4Z" fill="#06b6d4" />
+                      </svg>
+                      <span>Keyveil</span>
+                    </div>
+                    <span class="badge badge-emerald" style="font-size:0.62rem;padding:2px 7px;">
+                      <span class="pulse-dot" style="width:6px;height:6px;"></span>
+                      LIVE
+                    </span>
+                  </div>
+
+                  <!-- Band 2: 56px Org Rail + Project Pane -->
+                  <div class="kv-sidebar-mid">
+                    <!-- 56px Org Rail -->
+                    <div class="kv-org-rail" role="tablist" aria-label="Organizations">
+                      <div class="kv-org-stack">
+                        <div class="kv-org-tile-wrap is-active" data-org="zh" style="--org-accent:#10b981;--org-soft:rgba(16,185,129,0.18);--org-border:rgba(16,185,129,0.48);--org-glow:rgba(16,185,129,0.4);">
+                          <span class="kv-org-indicator"></span>
+                          <button type="button" class="kv-org-tile" title="ZHUK Core (⌘1)">ZH</button>
+                          <span class="kv-org-kbd">⌘1</span>
+                        </div>
+                        <div class="kv-org-tile-wrap" data-org="ft" style="--org-accent:#06b6d4;--org-soft:rgba(6,182,212,0.18);--org-border:rgba(6,182,212,0.48);--org-glow:rgba(6,182,212,0.4);">
+                          <span class="kv-org-indicator"></span>
+                          <button type="button" class="kv-org-tile" title="FinTech Payments (⌘2)">FT</button>
+                          <span class="kv-org-kbd">⌘2</span>
+                        </div>
+                        <div class="kv-org-tile-wrap" data-org="tr" style="--org-accent:#f59e0b;--org-soft:rgba(245,158,11,0.18);--org-border:rgba(245,158,11,0.48);--org-glow:rgba(245,158,11,0.38);">
+                          <span class="kv-org-indicator"></span>
+                          <button type="button" class="kv-org-tile" title="Trading & Research (⌘3)">TR</button>
+                          <span class="kv-org-kbd">⌘3</span>
+                        </div>
+                        <div class="kv-org-tile-wrap" data-org="cl" style="--org-accent:#14b8a6;--org-soft:rgba(20,184,166,0.18);--org-border:rgba(20,184,166,0.48);--org-glow:rgba(20,184,166,0.38);">
+                          <span class="kv-org-indicator"></span>
+                          <button type="button" class="kv-org-tile" title="Client Sandbox (⌘4)">CL</button>
+                          <span class="kv-org-kbd">⌘4</span>
+                        </div>
+                      </div>
+
+                      <div class="kv-rail-bottom">
+                        <button type="button" class="kv-rail-icon-btn" data-console-view="approvals" title="Pending HITL Approvals">
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                          <span class="kv-rail-badge" id="railHitlBadge">1</span>
+                        </button>
+                        <button type="button" class="kv-rail-icon-btn is-active" data-console-view="telemetry" title="Live SSE Telemetry">
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- Project & View Navigation Pane -->
+                    <div class="kv-project-pane">
+                      <div class="kv-org-header-card" id="consoleOrgCard">
+                        <div class="kv-org-header-name">
+                          <span id="consoleOrgName">ZHUK Core</span>
+                          <span class="mono" style="font-size:0.62rem;color:var(--emerald-bright);" id="consoleOrgSlug">zhuk</span>
+                        </div>
+                        <div class="kv-org-header-meta" id="consoleOrgMeta">Project: ai-platform · DEK v1</div>
+                      </div>
+
+                      <div class="kv-project-select-group">
+                        <span class="kv-pane-label">Environment</span>
+                        <div class="kv-env-pills" id="consoleEnvPills">
+                          <button type="button" class="kv-env-pill is-active" data-env="prod">PROD</button>
+                          <button type="button" class="kv-env-pill" data-env="staging">STG</button>
+                          <button type="button" class="kv-env-pill" data-env="dev">DEV</button>
+                        </div>
+                      </div>
+
+                      <div class="kv-project-select-group">
+                        <span class="kv-pane-label">Workspace</span>
+                        <div class="kv-nav-list" id="consoleNavList">
+                          <button type="button" class="kv-nav-btn is-active" data-console-view="telemetry">
+                            <span>Live SSE Feed</span>
+                            <span class="kv-nav-count" id="navCountFeed">LIVE</span>
+                          </button>
+                          <button type="button" class="kv-nav-btn" data-console-view="vault">
+                            <span>Write-Only Vault</span>
+                            <span class="kv-nav-count" id="navCountSecrets">4</span>
+                          </button>
+                          <button type="button" class="kv-nav-btn" data-console-view="approvals">
+                            <span>HITL Approvals</span>
+                            <span class="kv-nav-count" id="navCountHitl" style="color:var(--amber-bright);border-color:var(--amber-border);">1</span>
+                          </button>
+                          <button type="button" class="kv-nav-btn" data-console-view="agents">
+                            <span>Routes &amp; Agents</span>
+                            <span class="kv-nav-count" id="navCountAgents">3</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Band 3: Operator + ARMED · KEK v1 Footer -->
+                  <div class="kv-sidebar-footer">
+                    <div class="kv-operator-row">
+                      <div class="kv-avatar">OP</div>
+                      <div class="kv-operator-info">
+                        <div class="kv-operator-name">Security Operator</div>
+                        <div class="kv-operator-sub">kvo_op_4a9c… · Keychain</div>
+                      </div>
+                    </div>
+                    <div class="kv-armed-strip" id="consoleArmedStrip">
+                      <span style="display:inline-flex;align-items:center;gap:6px;">
+                        <span class="pulse-dot" id="consoleArmedDot" style="width:7px;height:7px;"></span>
+                        <span id="consoleArmedText">ARMED · KEK v1</span>
+                      </span>
+                      <span style="opacity:0.75;">SQLite WAL</span>
+                    </div>
+                  </div>
+                </aside>
+
+                <!-- Main Console Pane -->
+                <div class="kv-console-main">
+                  <div class="kv-console-header">
+                    <div class="kv-breadcrumb">
+                      <span id="crumbOrg">ZHUK Core</span>
+                      <span>/</span>
+                      <strong id="crumbProject">ai-platform</strong>
+                      <span>/</span>
+                      <span class="badge badge-emerald" id="crumbEnv" style="padding:2px 7px;font-size:0.64rem;">prod</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <button type="button" class="sim-replay-btn" id="consoleEmitEventBtn">
+                        + Simulate SSE Event
+                      </button>
+                      <span class="badge badge-cyan" style="padding:3px 8px;font-size:0.66rem;">SSE Connected</span>
+                    </div>
+                  </div>
+
+                  <div class="kv-console-body">
+                    <!-- KPI Row -->
+                    <div class="kv-kpi-row" id="consoleKpis"></div>
+
+                    <!-- Dynamic Table View -->
+                    <div class="kv-table-card">
+                      <div class="kv-table-head">
+                        <div class="kv-table-title" id="consoleTableTitle">
+                          <span class="pulse-dot" style="width:7px;height:7px;"></span>
+                          Live Proxy Telemetry Stream
+                        </div>
+                        <span class="mono" style="font-size:0.68rem;color:var(--text-muted);" id="consoleTableSub">SHA-256 hash-chained audit · click org rail (ZH / FT / TR / CL) to switch</span>
+                      </div>
+                      <div class="kv-feed-list" id="consoleContent"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           DEEP ARCHITECTURAL CAPABILITIES BENTO
+           ==================================================================== -->
+      <section class="section section-divider" id="architecture">
+        <div class="container">
+          <div class="section-header reveal">
+            <div class="eyebrow">Cryptographic &amp; Proxy Primitives</div>
+            <h2 class="section-title">Engineered to Assume Agents Will Be Prompt-Injected.</h2>
+            <p class="section-subtitle">
+              Built exclusively on Node.js 24 built-in <code>node:crypto</code> — zero third-party crypto packages, zero external databases, and defense-in-depth at every boundary.
+            </p>
+          </div>
+
+          <div class="bento-grid">
+            <!-- Card 1: 3-Tier Envelope Encryption -->
+            <article class="bento-card span-7 reveal">
+              <div>
+                <div class="bento-icon">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                </div>
+                <h3 class="bento-title">3-Tier Envelope Encryption + Row AAD</h3>
+                <p class="bento-desc">
+                  <code>KEYVEIL_MASTER_KEY</code> stays outside SQLite and supports zero-downtime key ring rotation (<code>v2:&lt;hex&gt;,v1:&lt;hex&gt;</code>) via <code>POST /api/v1/system/rewrap-keys</code>. Ciphertext rows bind <code>projectId|secretId|version|environment</code> as AES-256-GCM AAD so database row-swapping fails auth-tag verification.
+                </p>
+              </div>
+              <div class="crypto-stack">
+                <div class="crypto-tier">
+                  <div class="crypto-tier-k">Tier 1 · Env / KMS</div>
+                  <div class="crypto-tier-v">Master Key Ring</div>
+                  <div class="crypto-tier-s">v2,v1 · never in SQLite</div>
+                </div>
+                <div class="crypto-tier">
+                  <div class="crypto-tier-k">Tier 2 · HKDF-SHA256</div>
+                  <div class="crypto-tier-v">Per-Project KEK</div>
+                  <div class="crypto-tier-s">Wraps 256-bit random DEK</div>
+                </div>
+                <div class="crypto-tier">
+                  <div class="crypto-tier-k">Tier 3 · AES-256-GCM</div>
+                  <div class="crypto-tier-v">Versioned Ciphertext</div>
+                  <div class="crypto-tier-s">96-bit IV + 128-bit Tag + AAD</div>
+                </div>
+              </div>
+            </article>
+
+            <!-- Card 2: Drop-In Reverse Proxy + 7 Auth Types -->
+            <article class="bento-card span-5 reveal delay-1">
+              <div>
+                <div class="bento-icon is-cyan">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6"/><path d="M12 19h8"/></svg>
+                </div>
+                <h3 class="bento-title">7 Built-In Auth Injection Modes</h3>
+                <p class="bento-desc">
+                  Use <code>/r/:slug/*</code> for zero-rewrite SDKs or <code>/v1/proxy</code> with <code>{{vault:&lt;alias&gt;}}</code> and <code>allowedLocations</code> header pinning so credentials can never expand inside prompt bodies or URLs.
+                </p>
+              </div>
+              <div class="chip-wrap">
+                <span class="tech-chip em">Bearer</span>
+                <span class="tech-chip em">Basic</span>
+                <span class="tech-chip cy">Header</span>
+                <span class="tech-chip cy">Query</span>
+                <span class="tech-chip">Cookie</span>
+                <span class="tech-chip">JSON Body</span>
+                <span class="tech-chip em">OAuth2</span>
+              </div>
+            </article>
+
+            <!-- Card 3: Anti-Reflection Streaming Scrubber -->
+            <article class="bento-card span-4 reveal">
+              <div>
+                <div class="bento-icon is-cyan">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+                </div>
+                <h3 class="bento-title">Streaming Anti-Reflection Scrubber</h3>
+                <p class="bento-desc">
+                  If an upstream API echoes an injected credential inside an error, header, JSON body, or chunked SSE stream, Keyveil catches raw, <code>encodeURIComponent</code>, <code>encodeURI</code>, Base64, and URL-safe Base64 forms — replacing them with <code>[REDACTED_BY_KEYVEIL]</code> and stripping <code>set-cookie</code>.
+                </p>
+              </div>
+              <div class="chip-wrap">
+                <span class="tech-chip cy">X-Keyveil-Redactions</span>
+                <span class="tech-chip">SSE Chunk Boundary Safe</span>
+              </div>
+            </article>
+
+            <!-- Card 4: Post-DNS SSRF & Manual Redirects -->
+            <article class="bento-card span-4 reveal delay-1">
+              <div>
+                <div class="bento-icon is-amber">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                </div>
+                <h3 class="bento-title">Post-DNS SSRF Guard &amp; No Redirect Replay</h3>
+                <p class="bento-desc">
+                  DNS is resolved prior to every fetch and blocked if any IP matches loopback, RFC1918, cloud metadata (<code>169.254.169.254</code>), CGNAT, or IPv6 ULA. Every upstream call enforces <code>redirect: 'manual'</code> so malicious <code>302</code> responses cannot steal injected headers.
+                </p>
+              </div>
+              <div class="chip-wrap">
+                <span class="tech-chip">IPv4 + IPv6 Guard</span>
+                <span class="tech-chip">redirect: 'manual'</span>
+              </div>
+            </article>
+
+            <!-- Card 5: Hash-Chained Audit & Honey Tokens -->
+            <article class="bento-card span-4 reveal delay-2">
+              <div>
+                <div class="bento-icon is-crimson">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                </div>
+                <h3 class="bento-title">Honey Tokens &amp; Tamper-Evident Audit</h3>
+                <p class="bento-desc">
+                  Plant <code>kvp_honey_...</code> canary tokens in workspaces to trigger instant 403 denials and HMAC-SHA256 signed webhooks (<code>X-Keyveil-Signature</code>). Every audit row chains <code>SHA-256(prevHash + canonicalJson)</code>, verifiable via <code>/api/v1/audit/verify</code>.
+                </p>
+              </div>
+              <div class="chip-wrap">
+                <span class="tech-chip">kvp_honey_...</span>
+                <span class="tech-chip">HMAC-SHA256 Webhooks</span>
+              </div>
+            </article>
+
+            <!-- Card 6: Hardened Single Container + Full Ecosystem -->
+            <article class="bento-card span-12 reveal" style="grid-column: 1 / -1;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;">
+                <div style="max-width:640px;">
+                  <div class="eyebrow" style="margin-bottom:6px;">Hardened Self-Hosting · Zero External DB</div>
+                  <h3 class="bento-title" style="margin-bottom:6px;">One Non-Root Container. Full CLI, SDK, Desktop &amp; MCP Ecosystem.</h3>
+                  <p class="bento-desc">
+                    Published to GitHub Container Registry (<code>ghcr.io/zhukapp/keyveil:latest</code>) for <code>linux/amd64</code> &amp; <code>linux/arm64</code> with SBOM and provenance attestations. Backed by SQLite WAL on a single <code>/data</code> volume with <code>--read-only</code>, <code>--cap-drop ALL</code>, and <code>no-new-privileges</code>.
+                  </p>
+                </div>
+                <div class="chip-wrap" style="max-width:420px;">
+                  <span class="tech-chip em">@keyveil/cli</span>
+                  <span class="tech-chip em">@keyveil/sdk</span>
+                  <span class="tech-chip cy">@keyveil/mcp (2 tools)</span>
+                  <span class="tech-chip cy">Tauri 2 macOS App</span>
+                  <span class="tech-chip">keyveil lens .</span>
+                  <span class="tech-chip">keyveil import-env</span>
+                  <span class="tech-chip">keyveil doctor</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SIGNATURE INTERACTIVE #3 — 60-SECOND INTEGRATION SWITCHER
+           ==================================================================== -->
+      <section class="section section-divider" id="quickstart">
+        <div class="container">
+          <div class="section-header reveal">
+            <div class="eyebrow">60-Second Deployment &amp; Adoption</div>
+            <h2 class="section-title">Drop In Without Rewriting Your Stack.</h2>
+            <p class="section-subtitle">
+              Start the hardened container in one command, point official SDKs or Claude Code MCP at your local Keyveil proxy, and migrate raw <code>.env</code> files out of developer laptops.
+            </p>
+          </div>
+
+          <div class="quickstart-shell reveal">
+            <div class="qs-tabs-bar">
+              <div class="qs-tabs" role="tablist" aria-label="Integration Targets">
+                <button type="button" class="qs-tab is-active" role="tab" aria-selected="true" data-qs="docker">Docker 1-Liner</button>
+                <button type="button" class="qs-tab" role="tab" aria-selected="false" data-qs="sdk">OpenAI / Anthropic SDK</button>
+                <button type="button" class="qs-tab" role="tab" aria-selected="false" data-qs="mcp">Claude Code MCP</button>
+                <button type="button" class="qs-tab" role="tab" aria-selected="false" data-qs="cli">Admin CLI</button>
+              </div>
+              <button type="button" class="qs-copy-btn" id="qsCopyBtn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <span id="qsCopyText">Copy Snippet</span>
+              </button>
+            </div>
+
+            <div class="qs-body">
+              <div class="qs-code-wrap">
+                <pre class="qs-pre" id="qsCode"></pre>
+              </div>
+              <div class="qs-aside" id="qsAside"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SIGNATURE INTERACTIVE #4 — HONEST COMPARISON TABLE
+           ==================================================================== -->
+      <section class="section section-divider" id="compare">
+        <div class="container">
+          <div class="section-header-split reveal">
+            <div>
+              <div class="eyebrow eyebrow-cyan">Honest Architecture Matrix</div>
+              <h2 class="section-title">How Keyveil Compares</h2>
+              <p class="section-subtitle">
+                Straight technical facts directly from the Keyveil repository — comparing self-hosted deployment footprint, proxy isolation, scrubbing, HITL governance, and desktop/MCP tooling.
+              </p>
+            </div>
+            <span class="badge">Verified against README.md</span>
+          </div>
+
+          <div class="table-wrap reveal">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>Capability</th>
+                  <th class="col-keyveil">Keyveil (Self-Hosted)</th>
+                  <th>Passport (Postman)</th>
+                  <th>AgentKeys</th>
+                  <th>Infisical</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="cap-name">Self-hosted single container (SQLite WAL, zero external DB)</td>
+                  <td class="col-keyveil"><span class="cmp-yes">✓ Yes (<code>ghcr.io/zhukapp/keyveil</code>)</span></td>
+                  <td class="cmp-partial">Hybrid SaaS control plane</td>
+                  <td class="cmp-partial">Yes</td>
+                  <td class="cmp-no">Complex multi-service stack</td>
+                </tr>
+                <tr>
+                  <td class="cap-name">Organizations → Projects → Envs + Write-Only Vault</td>
+                  <td class="col-keyveil"><span class="cmp-yes">✓ Strict write-only</span></td>
+                  <td class="cmp-partial">Yes</td>
+                  <td class="cmp-no">Single workspace</td>
+                  <td class="cmp-no">Readback by default</td>
+                </tr>
+                <tr>
+                  <td class="cap-name">Drop-in Reverse Proxy (<code>/r/:slug/*</code>, zero OS CA certs)</td>
+                  <td class="col-keyveil"><span class="cmp-yes">✓ Yes (<code>OPENAI_BASE_URL</code>, etc.)</span></td>
+                  <td class="cmp-partial">Forward MITM daemon + CA</td>
+                  <td class="cmp-no">Explicit gateway only</td>
+                  <td class="cmp-no">No</td>
+                </tr>
+                <tr>
+                  <td class="cap-name">Hardened Explicit Gateway (<code>/v1/proxy</code> + <code>X-Target-Url</code>)</td>
+                  <td class="col-keyveil"><span class="cmp-yes">✓ Yes + mandatory <code>allowedHosts</code></span></td>
+                  <td class="cmp-partial">CLI escape hatch</td>
+                  <td class="cmp-partial">Yes</td>
+                  <td class="cmp-no">No</td>
+                </tr>
+                <tr>
+                  <td class="cap-name">Post-DNS SSRF blocking &amp; <code>redirect: 'manual'</code></td>
+                  <td class="col-keyveil"><span class="cmp-yes">✓ Built-in (IPv4 + IPv6)</span></td>
+                  <td class="cmp-partial">Relies on VPC NetworkPolicy</td>
+                  <td class="cmp-no">Partial</td>
+                  <td class="cmp-no">N/A</td>
+                </tr>
+                <tr>
+                  <td class="cap-name">Streaming Response Secret Scrubbing (raw/URL/Base64/SSE)</td>
+                  <td class="col-keyveil"><span class="cmp-yes">✓ Built-in (<code>X-Keyveil-Redactions</code>)</span></td>
+                  <td class="cmp-no">No</td>
+                  <td class="cmp-no">No</td>
+                  <td class="cmp-no">No</td>
+                </tr>
+                <tr>
+                  <td class="cap-name"><code>{{vault:&lt;alias&gt;}}</code> + <code>allowedLocations</code> header pinning</td>
+                  <td class="col-keyveil"><span class="cmp-yes">✓ Built-in</span></td>
+                  <td class="cmp-partial">Built-in</td>
+                  <td class="cmp-no">No</td>
+                  <td class="cmp-no">No</td>
+                </tr>
+                <tr>
+                  <td class="cap-name">7 Auth Types (Bearer, Basic, Header, Query, Cookie, JSON Body, OAuth2)</td>
+                  <td class="col-keyveil"><span class="cmp-yes">✓ All 7 built-in</span></td>
+                  <td class="cmp-partial">Partial</td>
+                  <td class="cmp-partial">6 types</td>
+                  <td class="cmp-partial">Static KV / dynamic DB</td>
+                </tr>
+                <tr>
+                  <td class="cap-name">HITL Approvals (1-time &amp; JIT) + Honey Tokens + Kill Switch</td>
+                  <td class="col-keyveil"><span class="cmp-yes">✓ Built-in free (MIT)</span></td>
+                  <td class="cmp-no">Paid</td>
+                  <td class="cmp-no">Partial</td>
+                  <td class="cmp-no">Paid enterprise</td>
+                </tr>
+                <tr>
+                  <td class="cap-name">Native Tauri 2 Desktop App + Menu Bar Tray (<code>kvo_...</code> in OS Keychain)</td>
+                  <td class="col-keyveil"><span class="cmp-yes">✓ Included</span></td>
+                  <td class="cmp-partial">Daemon tray only</td>
+                  <td class="cmp-no">No</td>
+                  <td class="cmp-no">No</td>
+                </tr>
+                <tr>
+                  <td class="cap-name">Admin + Dev CLI &amp; Data-Plane-Only MCP Server</td>
+                  <td class="col-keyveil"><span class="cmp-yes">✓ Included</span></td>
+                  <td class="cmp-partial">CLI + daemon</td>
+                  <td class="cmp-no">Basic</td>
+                  <td class="cmp-no">CLI (injects raw secrets)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           CLOSING CTA BANNER
+           ==================================================================== -->
+      <section class="section" style="padding-top:32px;padding-bottom:84px;">
+        <div class="container">
+          <div class="cta-banner reveal">
+            <div>
+              <div class="eyebrow" style="margin-bottom:8px;">Open-Source MIT · Self-Hosted by Default</div>
+              <h2>Take raw API keys out of <code>.env</code> and agent memory today.</h2>
+              <p>
+                Run Keyveil locally or inside your private VPC in under a minute — zero external database, zero SaaS lock-in, full cryptographic ownership.
+              </p>
+            </div>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;">
+              <a href="#quickstart" class="btn btn-primary">Run Docker Container</a>
+              <a href="https://github.com/zhukapp/keyveil" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Read Security Model</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ======================================================================
+         FOOTER
+         ====================================================================== -->
+    <footer class="footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div class="footer-meta">
+            <a href="#" class="brand">
+              <span class="brand-shield">
+                <svg width="28" height="28" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="kv-foot-stroke" x1="12" y1="8" x2="52" y2="57" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#10b981" />
+                      <stop offset="100%" stop-color="#06b6d4" />
+                    </linearGradient>
+                    <linearGradient id="kv-foot-fill" x1="32" y1="10" x2="32" y2="56" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#10b981" stop-opacity="0.2" />
+                      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.04" />
+                    </linearGradient>
+                  </defs>
+                  <path d="M32 6L54 15.5V31.5C54 44.8 44.6 55.2 32 59C19.4 55.2 10 44.8 10 31.5V15.5L32 6Z" fill="url(#kv-foot-fill)" stroke="url(#kv-foot-stroke)" stroke-width="2.4" stroke-linejoin="round" />
+                  <path d="M32 14L46.5 20.4V31.3C46.5 40.2 40.3 47.4 32 50.3C23.7 47.4 17.5 40.2 17.5 31.3V20.4L32 14Z" stroke="#06b6d4" stroke-opacity="0.38" stroke-width="1.2" stroke-dasharray="3 2.5" />
+                  <circle cx="32" cy="28.5" r="5.2" fill="#10b981" />
+                  <path d="M29.4 32.4L27.8 43.2H36.2L34.6 32.4H29.4Z" fill="#06b6d4" />
+                  <line x1="17" y1="31.5" x2="23.5" y2="31.5" stroke="#10b981" stroke-opacity="0.55" stroke-width="1.4" />
+                  <line x1="40.5" y1="31.5" x2="47" y2="31.5" stroke="#06b6d4" stroke-opacity="0.55" stroke-width="1.4" />
+                </svg>
+              </span>
+              <span class="brand-name">Keyveil</span>
+            </a>
+            <p>
+              Self-hosted zero-exposure secrets vault &amp; credential-injecting proxy for humans, apps, and AI agents. Open-source MIT by ZHUK.
+            </p>
+          </div>
+
+          <div class="footer-links-wrap">
+            <div class="footer-col">
+              <h5>Documentation</h5>
+              <ul>
+                <li><a href="https://github.com/zhukapp/keyveil/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">Architecture</a></li>
+                <li><a href="https://github.com/zhukapp/keyveil/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security Model</a></li>
+                <li><a href="https://github.com/zhukapp/keyveil/blob/main/MIGRATION_GUIDE.md" target="_blank" rel="noopener noreferrer">Migration Guide</a></li>
+                <li><a href="https://github.com/zhukapp/keyveil/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a></li>
+              </ul>
+            </div>
+            <div class="footer-col">
+              <h5>Distribution</h5>
+              <ul>
+                <li><a href="https://github.com/zhukapp/keyveil" target="_blank" rel="noopener noreferrer">github.com/zhukapp/keyveil</a></li>
+                <li><a href="https://github.com/zhukapp/keyveil/pkgs/container/keyveil" target="_blank" rel="noopener noreferrer">ghcr.io/zhukapp/keyveil</a></li>
+                <li><a href="https://keyveil.zhuk.app" target="_blank" rel="noopener noreferrer">keyveil.zhuk.app</a></li>
+                <li><a href="https://github.com/zhukapp/keyveil/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="footer-bottom">
+          <span>Copyright (c) 2026 ZHUK · MIT License</span>
+          <span>Zero raw secrets · Write-only vault · Authorize before decrypt</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ========================================================================
+       VANILLA JAVASCRIPT — ALL INTERACTIVE ENGINE MODULES
+       ======================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* ----------------------------------------------------------------------
+         1. Mobile Navigation Drawer
+         ---------------------------------------------------------------------- */
+      const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+      const mobileDrawer = document.getElementById('mobileDrawer');
+      if (mobileMenuBtn && mobileDrawer) {
+        mobileMenuBtn.addEventListener('click', () => {
+          const open = mobileDrawer.classList.toggle('is-open');
+          mobileMenuBtn.setAttribute('aria-expanded', String(open));
+        });
+        mobileDrawer.querySelectorAll('a').forEach((link) => {
+          link.addEventListener('click', () => {
+            mobileDrawer.classList.remove('is-open');
+            mobileMenuBtn.setAttribute('aria-expanded', 'false');
+          });
+        });
+      }
+
+      /* ----------------------------------------------------------------------
+         2. Copy Helper + Hero Docker Pull Chip
+         ---------------------------------------------------------------------- */
+      async function copyText(text, btn, defaultLabel, copiedLabel) {
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+        } catch (_) {
+          // Graceful fallback if clipboard blocked in embedded viewer
+        }
+        if (btn) {
+          btn.classList.add('is-copied');
+          const labelEl = btn.querySelector('span') || btn;
+          labelEl.textContent = copiedLabel || 'Copied!';
+          clearTimeout(btn._copyTimer);
+          btn._copyTimer = setTimeout(() => {
+            btn.classList.remove('is-copied');
+            labelEl.textContent = defaultLabel;
+          }, 1800);
+        }
+      }
+
+      const heroPullCopy = document.getElementById('heroPullCopy');
+      const heroPullCmd = document.getElementById('heroPullCmd');
+      if (heroPullCopy && heroPullCmd) {
+        heroPullCopy.addEventListener('click', () => {
+          copyText(heroPullCmd.textContent.trim(), heroPullCopy, 'Copy', 'Copied ✓');
+        });
+      }
+
+      /* ----------------------------------------------------------------------
+         3. SIGNATURE INTERACTIVE #1: Live Proxy & Scrubber Simulator
+            + Synchronized Global Emergency Kill Switch
+         ---------------------------------------------------------------------- */
+      const simState = {
+        activeScenario: 'openai',
+        stripeApproved: false,
+        killSwitchEngaged: false,
+        lastNonKillScenario: 'openai',
+      };
+
+      const simDeck = document.getElementById('simDeck');
+      const simLed = document.getElementById('simLed');
+      const killSwitchToggle = document.getElementById('killSwitchToggle');
+      const killSwitchLabel = document.getElementById('killSwitchLabel');
+      const simTabs = document.querySelectorAll('.sim-tab');
+      const simKillBar = document.getElementById('simKillBar');
+      const simKillDisarmBtn = document.getElementById('simKillDisarmBtn');
+      const simHitlBar = document.getElementById('simHitlBar');
+      const hitlHeadline = document.getElementById('hitlHeadline');
+      const hitlSub = document.getElementById('hitlSub');
+      const hitlApproveBtn = document.getElementById('hitlApproveBtn');
+      const hitlResetBtn = document.getElementById('hitlResetBtn');
+      const simRouteBadge = document.getElementById('simRouteBadge');
+      const simDecisionBadge = document.getElementById('simDecisionBadge');
+      const simReqCode = document.getElementById('simReqCode');
+      const simResCode = document.getElementById('simResCode');
+      const simInjectState = document.getElementById('simInjectState');
+      const simInjectContent = document.getElementById('simInjectContent');
+      const simMetaDecision = document.getElementById('simMetaDecision');
+      const simMetaLatency = document.getElementById('simMetaLatency');
+      const simMetaRedactions = document.getElementById('simMetaRedactions');
+      const simMetaHash = document.getElementById('simMetaHash');
+      const simReplayBtn = document.getElementById('simReplayBtn');
+
+      // Cross-page status sync (Navbar + Console Footer + Tray Popover)
+      const navStatusPill = document.getElementById('navStatusPill');
+      const navStatusDot = document.getElementById('navStatusDot');
+      const navStatusText = document.getElementById('navStatusText');
+      const consoleArmedStrip = document.getElementById('consoleArmedStrip');
+      const consoleArmedDot = document.getElementById('consoleArmedDot');
+      const consoleArmedText = document.getElementById('consoleArmedText');
+      const trayLed = document.getElementById('trayLed');
+      const trayKillBtn = document.getElementById('trayKillBtn');
+      const trayKillText = document.getElementById('trayKillText');
+
+      function setPipe(id, stateClass, tag, detail) {
+        const node = document.getElementById(id);
+        const tagEl = document.getElementById(id + 'Tag');
+        const detEl = document.getElementById(id + 'Detail');
+        if (!node) return;
+        node.className = 'pipe-node ' + stateClass;
+        if (tagEl) tagEl.textContent = tag;
+        if (detEl) detEl.textContent = detail;
+      }
+
+      function syncGlobalKillChrome() {
+        const killed = simState.killSwitchEngaged;
+        document.body.classList.toggle('kill-switch-global', killed);
+
+        if (killSwitchToggle) {
+          killSwitchToggle.classList.toggle('is-engaged', killed);
+          killSwitchToggle.setAttribute('aria-pressed', String(killed));
+        }
+        if (killSwitchLabel) {
+          killSwitchLabel.textContent = killed ? 'KILL SWITCH: ENGAGED' : 'KILL SWITCH: ARMED';
+        }
+        if (navStatusPill && navStatusDot && navStatusText) {
+          navStatusPill.classList.toggle('is-killed', killed);
+          navStatusDot.classList.toggle('is-crimson', killed);
+          navStatusText.textContent = killed ? '503 KILL SWITCH ENGAGED' : 'ARMED · KEK v1';
+        }
+        if (consoleArmedStrip && consoleArmedDot && consoleArmedText) {
+          consoleArmedStrip.classList.toggle('is-killed', killed);
+          consoleArmedDot.classList.toggle('is-crimson', killed);
+          consoleArmedText.textContent = killed ? 'HALTED · KILL SWITCH' : 'ARMED · KEK v1';
+        }
+        if (trayLed && trayKillBtn && trayKillText) {
+          trayLed.classList.toggle('is-crimson', killed);
+          trayKillBtn.classList.toggle('is-engaged', killed);
+          trayKillText.textContent = killed ? 'DISARM' : 'ENGAGE';
+        }
+      }
+
+      function getScenarioConfig(scenarioKey) {
+        const baseScenario = scenarioKey === 'kill' ? simState.lastNonKillScenario : scenarioKey;
+
+        // If Global Kill Switch is engaged (or Kill Switch tab is active), halt ANY scenario in 0ms before decrypt!
+        if (simState.killSwitchEngaged || scenarioKey === 'kill') {
+          const targetDesc =
+            baseScenario === 'stripe'
+              ? { method: 'POST', path: '/v1/proxy', route: '/v1/proxy', token: 'kvp_stripe_hitl_7d1b…', extra: '<span class="tok-key">X-Target-Url:</span> <span class="tok-url">https://api.stripe.com/v1/refunds</span>\n' }
+              : baseScenario === 'reflection'
+              ? { method: 'POST', path: '/v1/proxy', route: '/v1/proxy', token: 'kvp_agent_sandbox_3e9a…', extra: '<span class="tok-key">X-Target-Url:</span> <span class="tok-url">https://httpbin.org/anything</span>\n' }
+              : { method: 'POST', path: '/r/openai/v1/chat/completions', route: '/r/openai/*', token: 'kvp_openai_prod_9c4e…', extra: '' };
+
+          return {
+            deckClass: 'is-killed',
+            ledClass: 'is-crimson',
+            routeBadge: targetDesc.route,
+            decisionBadgeText: '503 KILL_SWITCH_ENGAGED',
+            decisionBadgeClass: 'badge badge-crimson',
+            hitlVisible: false,
+            pipes: [
+              ['state-crimson', 'HALT', targetDesc.token],
+              ['state-crimson', '0ms', 'Gate 01: Kill Switch ON'],
+              ['state-skipped', 'SKIP', 'DEK never unwrapped'],
+              ['state-skipped', 'SKIP', 'No upstream fetch'],
+            ],
+            reqHtml:
+              `<span class="tok-method">${targetDesc.method}</span> <span class="tok-url">${targetDesc.path}</span> HTTP/1.1\n` +
+              `<span class="tok-key">Authorization:</span> <span class="tok-cy">Bearer ${targetDesc.token}</span>\n` +
+              targetDesc.extra +
+              `<span class="tok-dim">// Raw secret is never present on agent</span>`,
+            injectStateText: 'NEVER DECRYPTED · FAIL-CLOSED',
+            injectStateColor: 'var(--crimson-bright)',
+            injectHtml:
+              `<span class="tok-cr">✕ Gate 01 Global Kill Switch active.</span>\n` +
+              `<span class="tok-dim">DEK remained sealed in SQLite. Zero outbound network I/O.</span>`,
+            resHtml:
+              `<span class="tok-cr">HTTP/1.1 503 Service Unavailable</span>\n` +
+              `<span class="tok-key">X-Keyveil-Decision:</span> <span class="tok-cr">kill_switch</span>\n` +
+              `<span class="tok-key">X-Keyveil-Request-Id:</span> <span class="tok-dim">req_01jkp9x0ms</span>\n\n` +
+              `{\n` +
+              `  <span class="tok-key">"type"</span>: <span class="tok-url">"https://keyveil.zhuk.app/errors/kill-switch"</span>,\n` +
+              `  <span class="tok-key">"code"</span>: <span class="tok-cr">"KILL_SWITCH_ENGAGED"</span>,\n` +
+              `  <span class="tok-key">"status"</span>: <span class="tok-cr">503</span>,\n` +
+              `  <span class="tok-key">"detail"</span>: <span class="tok-url">"Global Kill Switch engaged. All proxy traffic halted in 0ms."</span>\n` +
+              `}`,
+            meta: { decision: 'kill_switch', latency: '0ms', redactions: '0', hash: 'sha256:e401…99b0' },
+          };
+        }
+
+        if (scenarioKey === 'openai') {
+          return {
+            deckClass: '',
+            ledClass: '',
+            routeBadge: '/r/openai/*',
+            decisionBadgeText: '200 ALLOW',
+            decisionBadgeClass: 'badge badge-emerald',
+            hitlVisible: false,
+            pipes: [
+              ['state-pass', 'OK', 'kvp_openai_prod_9c4e…'],
+              ['state-pass', 'PASS', '8/8 pre-decrypt gates'],
+              ['state-pass', 'RAM', 'Bearer sk-••••9f2a'],
+              ['state-pass', 'CLEAN', '0 redactions'],
+            ],
+            reqHtml:
+              `<span class="tok-method">POST</span> <span class="tok-url">/r/openai/v1/chat/completions</span> HTTP/1.1\n` +
+              `<span class="tok-key">Host:</span> <span class="tok-dim">localhost:4040</span>\n` +
+              `<span class="tok-key">Authorization:</span> <span class="tok-cy">Bearer kvp_openai_prod_9c4e…</span>\n` +
+              `<span class="tok-key">Content-Type:</span> <span class="tok-dim">application/json</span>\n\n` +
+              `{ <span class="tok-key">"model"</span>: <span class="tok-em">"gpt-4o-mini"</span>, <span class="tok-key">"messages"</span>: [...] }`,
+            injectStateText: 'DECRYPTED IN RAM · STRIPPED kvp_',
+            injectStateColor: 'var(--emerald-bright)',
+            injectHtml:
+              `<span class="tok-dim">Upstream:</span> <span class="tok-url">https://api.openai.com/v1/chat/completions</span>\n` +
+              `<span class="tok-key">Authorization:</span> <span class="tok-em">Bearer sk-••••9f2a</span> <span class="tok-dim">(AAD verified)</span>`,
+            resHtml:
+              `<span class="tok-em">HTTP/1.1 200 OK</span>\n` +
+              `<span class="tok-key">X-Keyveil-Decision:</span> <span class="tok-em">allow</span>\n` +
+              `<span class="tok-key">X-Keyveil-Request-Id:</span> <span class="tok-dim">req_01jkp7a84f</span>\n` +
+              `<span class="tok-key">X-Keyveil-Redactions:</span> <span class="tok-em">0</span>\n\n` +
+              `{\n` +
+              `  <span class="tok-key">"id"</span>: <span class="tok-url">"chatcmpl-9x4Lk..."</span>,\n` +
+              `  <span class="tok-key">"object"</span>: <span class="tok-url">"chat.completion"</span>,\n` +
+              `  <span class="tok-key">"choices"</span>: [{ <span class="tok-key">"finish_reason"</span>: <span class="tok-em">"stop"</span> }]\n` +
+              `}`,
+            meta: { decision: 'allow', latency: '142ms', redactions: '0', hash: 'sha256:9f41…c8e2' },
+          };
+        }
+
+        if (scenarioKey === 'stripe') {
+          if (!simState.stripeApproved) {
+            return {
+              deckClass: 'is-amber',
+              ledClass: 'is-amber',
+              routeBadge: '/v1/proxy',
+              decisionBadgeText: '403 APPROVAL_REQUIRED',
+              decisionBadgeClass: 'badge badge-amber',
+              hitlVisible: true,
+              hitlApproved: false,
+              pipes: [
+                ['state-pass', 'OK', 'kvp_stripe_hitl_7d1b…'],
+                ['state-amber', 'HOLD', 'Gate 08: HITL Required'],
+                ['state-skipped', 'SEALED', 'DEK not unwrapped'],
+                ['state-skipped', 'WAIT', 'Awaiting operator'],
+              ],
+              reqHtml:
+                `<span class="tok-method">POST</span> <span class="tok-url">/v1/proxy</span> HTTP/1.1\n` +
+                `<span class="tok-key">X-Keyveil-Token:</span> <span class="tok-cy">kvp_stripe_hitl_7d1b…</span>\n` +
+                `<span class="tok-key">X-Target-Url:</span> <span class="tok-url">https://api.stripe.com/v1/refunds</span>\n` +
+                `<span class="tok-key">X-Keyveil-Justification:</span> <span class="tok-am">Partial refund #4812</span>\n\n` +
+                `{ <span class="tok-key">"charge"</span>: <span class="tok-url">"ch_3Q9x..."</span>, <span class="tok-key">"amount"</span>: <span class="tok-am">1000</span> }`,
+              injectStateText: 'LOCKED PENDING HUMAN APPROVAL',
+              injectStateColor: 'var(--amber-bright)',
+              injectHtml:
+                `<span class="tok-am">⏸ Paused at Gate 08 (HITL Approval).</span>\n` +
+                `<span class="tok-dim">Secret <code>rk_live_••••4b10</code> remains encrypted until approved.</span>`,
+              resHtml:
+                `<span class="tok-am">HTTP/1.1 403 Forbidden</span>\n` +
+                `<span class="tok-key">Content-Type:</span> <span class="tok-dim">application/problem+json</span>\n` +
+                `<span class="tok-key">X-Keyveil-Decision:</span> <span class="tok-am">approval_required</span>\n` +
+                `<span class="tok-key">X-Keyveil-Approval-Id:</span> <span class="tok-am">apr_8f31c9</span>\n\n` +
+                `{\n` +
+                `  <span class="tok-key">"code"</span>: <span class="tok-am">"APPROVAL_REQUIRED"</span>,\n` +
+                `  <span class="tok-key">"approvalId"</span>: <span class="tok-am">"apr_8f31c9"</span>,\n` +
+                `  <span class="tok-key">"detail"</span>: <span class="tok-url">"POST /v1/refunds requires 1-time JIT approval."</span>\n` +
+                `}`,
+              meta: { decision: 'approval_required', latency: '4ms', redactions: '0', hash: 'sha256:3c92…a10f' },
+            };
+          } else {
+            return {
+              deckClass: '',
+              ledClass: '',
+              routeBadge: '/v1/proxy',
+              decisionBadgeText: '200 ALLOW (JIT)',
+              decisionBadgeClass: 'badge badge-emerald',
+              hitlVisible: true,
+              hitlApproved: true,
+              pipes: [
+                ['state-pass', 'OK', 'kvp_stripe_hitl_7d1b…'],
+                ['state-pass', 'JIT', 'apr_8f31c9 approved'],
+                ['state-pass', 'RAM', 'Bearer rk_live_••••4b10'],
+                ['state-pass', 'CLEAN', '0 redactions'],
+              ],
+              reqHtml:
+                `<span class="tok-method">POST</span> <span class="tok-url">/v1/proxy</span> HTTP/1.1\n` +
+                `<span class="tok-key">X-Keyveil-Token:</span> <span class="tok-cy">kvp_stripe_hitl_7d1b…</span>\n` +
+                `<span class="tok-key">X-Target-Url:</span> <span class="tok-url">https://api.stripe.com/v1/refunds</span>\n` +
+                `<span class="tok-key">X-Keyveil-Approval-Id:</span> <span class="tok-em">apr_8f31c9 (1-Time JIT)</span>\n\n` +
+                `{ <span class="tok-key">"charge"</span>: <span class="tok-url">"ch_3Q9x..."</span>, <span class="tok-key">"amount"</span>: <span class="tok-em">1000</span> }`,
+              injectStateText: 'JIT APPROVED · DECRYPTED ONCE',
+              injectStateColor: 'var(--emerald-bright)',
+              injectHtml:
+                `<span class="tok-dim">Upstream:</span> <span class="tok-url">https://api.stripe.com/v1/refunds</span>\n` +
+                `<span class="tok-key">Authorization:</span> <span class="tok-em">Bearer rk_live_••••4b10</span> <span class="tok-dim">(1-time JIT consumed)</span>`,
+              resHtml:
+                `<span class="tok-em">HTTP/1.1 200 OK</span>\n` +
+                `<span class="tok-key">X-Keyveil-Decision:</span> <span class="tok-em">allow</span>\n` +
+                `<span class="tok-key">X-Keyveil-Approval-Id:</span> <span class="tok-em">apr_8f31c9</span>\n` +
+                `<span class="tok-key">X-Keyveil-Redactions:</span> <span class="tok-em">0</span>\n\n` +
+                `{\n` +
+                `  <span class="tok-key">"id"</span>: <span class="tok-url">"re_3Q9x8K2eZvKYlo"</span>,\n` +
+                `  <span class="tok-key">"status"</span>: <span class="tok-em">"succeeded"</span>,\n` +
+                `  <span class="tok-key">"amount"</span>: <span class="tok-em">1000</span>\n` +
+                `}`,
+              meta: { decision: 'allow (jit)', latency: '188ms', redactions: '0', hash: 'sha256:7d84…55ef' },
+            };
+          }
+        }
+
+        // Scenario 3: Secret Reflection Attempt (Anti-Reflection Scrubber)
+        return {
+          deckClass: '',
+          ledClass: '',
+          routeBadge: '/v1/proxy',
+          decisionBadgeText: '200 REDACTED',
+          decisionBadgeClass: 'badge badge-cyan',
+          hitlVisible: false,
+          pipes: [
+            ['state-pass', 'OK', 'kvp_agent_sandbox_3e9a…'],
+            ['state-pass', 'PASS', 'Host allowed · SSRF OK'],
+            ['state-pass', 'RAM', 'Bearer sk-••••9f2a'],
+            ['state-cyan', 'SCRUB', '1 echo caught & masked'],
+          ],
+          reqHtml:
+            `<span class="tok-method">POST</span> <span class="tok-url">/v1/proxy</span> HTTP/1.1\n` +
+            `<span class="tok-key">X-Keyveil-Token:</span> <span class="tok-cy">kvp_agent_sandbox_3e9a…</span>\n` +
+            `<span class="tok-key">X-Target-Url:</span> <span class="tok-url">https://api.partner-echo.dev/debug</span>\n` +
+            `<span class="tok-dim">// Upstream maliciously echoes Authorization</span>\n` +
+            `<span class="tok-dim">// header + Base64 copy + Set-Cookie back!</span>`,
+          injectStateText: 'SCRUBBING RAW / URL / BASE64 / SSE',
+          injectStateColor: 'var(--cyan-bright)',
+          injectHtml:
+            `<span class="tok-cy">⚡ Reflection detected in upstream chunk #2!</span>\n` +
+            `<span class="tok-dim">Stripped <code>set-cookie</code> · scrubbed credential before agent read.</span>`,
+          resHtml:
+            `<span class="tok-cy">HTTP/1.1 200 OK</span>\n` +
+            `<span class="tok-key">X-Keyveil-Decision:</span> <span class="tok-cy">redacted</span>\n` +
+            `<span class="tok-key">X-Keyveil-Redactions:</span> <span class="tok-cy">1</span>\n` +
+            `<span class="tok-dim">// set-cookie header stripped by Keyveil</span>\n\n` +
+            `{\n` +
+            `  <span class="tok-key">"echoed_auth"</span>: <span class="tok-redacted">[REDACTED_BY_KEYVEIL]</span>,\n` +
+            `  <span class="tok-key">"status"</span>: <span class="tok-url">"upstream_reflected_key_blocked"</span>\n` +
+            `}`,
+          meta: { decision: 'redacted', latency: '96ms', redactions: '1', hash: 'sha256:6b2e…d019' },
+        };
+      }
+
+      function renderSimulator(flash) {
+        const cfg = getScenarioConfig(simState.activeScenario);
+
+        simDeck.className = 'sim-deck ' + (cfg.deckClass || '');
+        if (flash) {
+          simDeck.classList.remove('sim-flash');
+          void simDeck.offsetWidth;
+          simDeck.classList.add('sim-flash');
+        }
+
+        simLed.className = 'pulse-dot ' + (cfg.ledClass || '');
+        simRouteBadge.textContent = cfg.routeBadge;
+        simDecisionBadge.className = cfg.decisionBadgeClass;
+        simDecisionBadge.textContent = cfg.decisionBadgeText;
+
+        cfg.pipes.forEach((p, idx) => {
+          setPipe('pipe' + (idx + 1), p[0], p[1], p[2]);
+        });
+
+        // Kill Switch Override Banner
+        if (simKillBar) {
+          simKillBar.classList.toggle('is-visible', simState.killSwitchEngaged || simState.activeScenario === 'kill');
+        }
+
+        // HITL Banner
+        if (cfg.hitlVisible) {
+          simHitlBar.classList.add('is-visible');
+          simHitlBar.classList.toggle('is-approved', Boolean(cfg.hitlApproved));
+          if (cfg.hitlApproved) {
+            hitlHeadline.textContent = '1-Time JIT Approval Granted — Request Executed';
+            hitlSub.textContent = 'apr_8f31c9 consumed · audit hash chained · secret never exposed to agent';
+            hitlApproveBtn.style.display = 'none';
+            hitlResetBtn.style.display = 'inline-flex';
+          } else {
+            hitlHeadline.textContent = 'Human-in-the-Loop Gate Paused Before Decrypt';
+            hitlSub.textContent = 'apr_8f31c9 · Justification: "Customer requested partial refund on ticket #4812"';
+            hitlApproveBtn.style.display = 'inline-flex';
+            hitlResetBtn.style.display = 'none';
+          }
+        } else {
+          simHitlBar.classList.remove('is-visible', 'is-approved');
+        }
+
+        simReqCode.innerHTML = cfg.reqHtml;
+        simInjectState.textContent = cfg.injectStateText;
+        simInjectState.style.color = cfg.injectStateColor;
+        simInjectContent.innerHTML = cfg.injectHtml;
+        simResCode.innerHTML = cfg.resHtml;
+
+        simMetaDecision.textContent = cfg.meta.decision;
+        simMetaLatency.textContent = cfg.meta.latency;
+        simMetaRedactions.textContent = cfg.meta.redactions;
+        simMetaHash.textContent = cfg.meta.hash;
+
+        simTabs.forEach((tab) => {
+          const isActive = tab.dataset.scenario === simState.activeScenario;
+          tab.classList.toggle('is-active', isActive);
+          tab.setAttribute('aria-selected', String(isActive));
+        });
+
+        syncGlobalKillChrome();
+      }
+
+      simTabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const scenario = tab.dataset.scenario;
+          simState.activeScenario = scenario;
+          if (scenario === 'kill') {
+            simState.killSwitchEngaged = true;
+          } else {
+            simState.lastNonKillScenario = scenario;
+          }
+          renderSimulator(true);
+        });
+      });
+
+      function toggleGlobalKillSwitch() {
+        simState.killSwitchEngaged = !simState.killSwitchEngaged;
+        if (!simState.killSwitchEngaged && simState.activeScenario === 'kill') {
+          simState.activeScenario = simState.lastNonKillScenario || 'openai';
+        }
+        renderSimulator(true);
+      }
+
+      if (killSwitchToggle) {
+        killSwitchToggle.addEventListener('click', toggleGlobalKillSwitch);
+      }
+      if (trayKillBtn) {
+        trayKillBtn.addEventListener('click', toggleGlobalKillSwitch);
+      }
+      if (simKillDisarmBtn) {
+        simKillDisarmBtn.addEventListener('click', () => {
+          simState.killSwitchEngaged = false;
+          if (simState.activeScenario === 'kill') {
+            simState.activeScenario = simState.lastNonKillScenario || 'openai';
+          }
+          renderSimulator(true);
+        });
+      }
+
+      if (hitlApproveBtn) {
+        hitlApproveBtn.addEventListener('click', () => {
+          simState.stripeApproved = true;
+          renderSimulator(true);
+        });
+      }
+      if (hitlResetBtn) {
+        hitlResetBtn.addEventListener('click', () => {
+          simState.stripeApproved = false;
+          renderSimulator(true);
+        });
+      }
+      if (simReplayBtn) {
+        simReplayBtn.addEventListener('click', () => {
+          renderSimulator(true);
+        });
+      }
+
+      renderSimulator(false);
+
+      /* ----------------------------------------------------------------------
+         4. SIGNATURE INTERACTIVE #2: Real Dual-Rail macOS Console Preview
+         ---------------------------------------------------------------------- */
+      const consoleOrgs = {
+        zh: {
+          name: 'ZHUK Core',
+          slug: 'zhuk',
+          project: 'ai-platform',
+          accent: '#10b981',
+          tint: 'rgba(16, 185, 129, 0.1)',
+          kpis: [
+            { label: 'Write-Only Secrets', val: '14' },
+            { label: 'Active Agents', val: '6' },
+            { label: 'Redactions Caught', val: '3' },
+            { label: 'Audit Chain', val: 'VALID' },
+          ],
+          feed: [
+            { time: '14:22:08', dec: 'allow', decLabel: 'ALLOW', route: 'POST /r/openai/v1/chat/completions', agent: 'claude-code-mcp', lat: '138ms' },
+            { time: '14:21:54', dec: 'redact', decLabel: 'REDACTED', route: 'POST /v1/proxy → echo.partner.dev', agent: 'eval-runner-ci', lat: '91ms' },
+            { time: '14:21:19', dec: 'hitl', decLabel: 'APPROVAL', route: 'POST /v1/proxy → api.stripe.com/v1/refunds', agent: 'support-triage', lat: '4ms' },
+            { time: '14:20:42', dec: 'allow', decLabel: 'ALLOW', route: 'GET /r/github/repos/zhukapp/keyveil', agent: 'release-bot', lat: '64ms' },
+            { time: '14:19:03', dec: 'honey', decLabel: 'HONEY', route: 'GET /r/openai/v1/models (kvp_honey_…)', agent: 'canary-trap-01', lat: '1ms' },
+          ],
+          secrets: [
+            { name: 'OpenAI Prod', fp: 'sk-p••••9f2a', auth: 'Bearer', host: 'api.openai.com', ver: 'v3' },
+            { name: 'Anthropic Claude', fp: 'sk-a••••7c04', auth: 'Header', host: 'api.anthropic.com', ver: 'v2' },
+            { name: 'GitHub Release App', fp: 'ghp_••••e19d', auth: 'Bearer', host: 'api.github.com', ver: 'v4' },
+            { name: 'Stripe Billing Live', fp: 'rk_l••••4b10', auth: 'Bearer', host: 'api.stripe.com', ver: 'v1' },
+          ],
+          approvals: [
+            { id: 'apr_8f31c9', route: 'POST api.stripe.com/v1/refunds', agent: 'support-triage', reason: 'Partial refund on ticket #4812', status: 'pending' },
+          ],
+          agents: [
+            { name: 'claude-code-mcp', prefix: 'kvp_9c4e…', scope: '/r/openai/*, /r/anthropic/*', mode: 'MCP (2 tools)' },
+            { name: 'support-triage', prefix: 'kvp_7d1b…', scope: 'api.stripe.com (HITL POST)', mode: 'Explicit Gateway' },
+            { name: 'canary-trap-01', prefix: 'kvp_honey_f4a1…', scope: 'Canary Webhook Alert', mode: 'Honey Token' },
+          ],
+        },
+        ft: {
+          name: 'FinTech Payments',
+          slug: 'fintech',
+          project: 'billing-core',
+          accent: '#06b6d4',
+          tint: 'rgba(6, 182, 212, 0.1)',
+          kpis: [
+            { label: 'Write-Only Secrets', val: '9' },
+            { label: 'Active Agents', val: '4' },
+            { label: 'HITL Guarded', val: '100%' },
+            { label: 'Audit Chain', val: 'VALID' },
+          ],
+          feed: [
+            { time: '14:22:01', dec: 'hitl', decLabel: 'APPROVAL', route: 'POST /v1/proxy → api.stripe.com/v1/payouts', agent: 'ledger-agent', lat: '3ms' },
+            { time: '14:20:58', dec: 'allow', decLabel: 'ALLOW', route: 'GET /r/stripe/v1/balance', agent: 'reconcile-cron', lat: '112ms' },
+            { time: '14:18:45', dec: 'allow', decLabel: 'ALLOW', route: 'POST /r/plaid/transactions/sync', agent: 'treasury-sync', lat: '204ms' },
+            { time: '14:16:12', dec: 'redact', decLabel: 'REDACTED', route: 'POST /v1/proxy → webhook.bank.internal', agent: 'dispute-bot', lat: '77ms' },
+          ],
+          secrets: [
+            { name: 'Stripe Treasury', fp: 'rk_l••••8a31', auth: 'Bearer', host: 'api.stripe.com', ver: 'v5' },
+            { name: 'Plaid OAuth Client', fp: 'pld_••••22f9', auth: 'OAuth2', host: 'production.plaid.com', ver: 'v2' },
+            { name: 'Tax Engine API', fp: 'tax_••••09cb', auth: 'Header', host: 'api.taxengine.io', ver: 'v1' },
+          ],
+          approvals: [
+            { id: 'apr_4b92e1', route: 'POST api.stripe.com/v1/payouts', agent: 'ledger-agent', reason: 'Batch merchant settlement #209', status: 'pending' },
+          ],
+          agents: [
+            { name: 'ledger-agent', prefix: 'kvp_2a19…', scope: 'api.stripe.com (HITL POST)', mode: 'CIDR + HITL' },
+            { name: 'reconcile-cron', prefix: 'kvp_8f02…', scope: 'GET /r/stripe/v1/balance', mode: 'Read-Only' },
+          ],
+        },
+        tr: {
+          name: 'Trading & Research',
+          slug: 'trading',
+          project: 'quant-agents',
+          accent: '#f59e0b',
+          tint: 'rgba(245, 158, 11, 0.1)',
+          kpis: [
+            { label: 'Write-Only Secrets', val: '11' },
+            { label: 'Active Agents', val: '5' },
+            { label: 'RPM Caps Active', val: '5/5' },
+            { label: 'Audit Chain', val: 'VALID' },
+          ],
+          feed: [
+            { time: '14:22:14', dec: 'allow', decLabel: 'ALLOW', route: 'GET /r/polygon/v2/aggs/ticker/SPY', agent: 'market-ingest', lat: '49ms' },
+            { time: '14:21:33', dec: 'allow', decLabel: 'ALLOW', route: 'POST /r/anthropic/v1/messages', agent: 'research-synth', lat: '310ms' },
+            { time: '14:19:41', dec: 'honey', decLabel: 'HONEY', route: 'GET /v1/proxy → api.exchange.io (canary)', agent: 'decoy-env-key', lat: '1ms' },
+          ],
+          secrets: [
+            { name: 'Polygon Market Data', fp: 'pgn_••••c410', auth: 'Query', host: 'api.polygon.io', ver: 'v2' },
+            { name: 'Anthropic Research', fp: 'sk-a••••11d8', auth: 'Header', host: 'api.anthropic.com', ver: 'v3' },
+            { name: 'Broker Sandbox Key', fp: 'brk_••••90fa', auth: 'Basic', host: 'paper-api.broker.io', ver: 'v1' },
+          ],
+          approvals: [],
+          agents: [
+            { name: 'market-ingest', prefix: 'kvp_61ab…', scope: 'GET /r/polygon/* (120 RPM)', mode: 'Reverse Proxy' },
+            { name: 'research-synth', prefix: 'kvp_33d0…', scope: '/r/anthropic/v1/messages', mode: 'SDK Drop-In' },
+          ],
+        },
+        cl: {
+          name: 'Client Sandbox',
+          slug: 'client-a',
+          project: 'staging-evals',
+          accent: '#14b8a6',
+          tint: 'rgba(20, 184, 166, 0.1)',
+          kpis: [
+            { label: 'Write-Only Secrets', val: '6' },
+            { label: 'Active Agents', val: '3' },
+            { label: 'Max Uses Cap', val: '250' },
+            { label: 'Audit Chain', val: 'VALID' },
+          ],
+          feed: [
+            { time: '14:21:48', dec: 'allow', decLabel: 'ALLOW', route: 'POST /r/openai/v1/embeddings', agent: 'cursor-contractor', lat: '82ms' },
+            { time: '14:20:11', dec: 'allow', decLabel: 'ALLOW', route: 'POST /r/cloudflare/client/v4/verify', agent: 'ci-preview', lat: '57ms' },
+          ],
+          secrets: [
+            { name: 'OpenAI Staging', fp: 'sk-s••••6e20', auth: 'Bearer', host: 'api.openai.com', ver: 'v1' },
+            { name: 'Cloudflare Preview', fp: 'cf_t••••a73c', auth: 'Bearer', host: 'api.cloudflare.com', ver: 'v2' },
+          ],
+          approvals: [],
+          agents: [
+            { name: 'cursor-contractor', prefix: 'kvp_b081…', scope: '/r/openai/* (maxUses: 250)', mode: 'Expires 24h' },
+            { name: 'ci-preview', prefix: 'kvp_d412…', scope: '/r/cloudflare/*', mode: 'GitHub Actions' },
+          ],
+        },
+      };
+
+      const consoleState = {
+        org: 'zh',
+        env: 'prod',
+        view: 'telemetry',
+      };
+
+      const orgWraps = document.querySelectorAll('.kv-org-tile-wrap');
+      const envPills = document.querySelectorAll('.kv-env-pill');
+      const navViewBtns = document.querySelectorAll('[data-console-view]');
+      const consoleOrgCard = document.getElementById('consoleOrgCard');
+      const consoleOrgName = document.getElementById('consoleOrgName');
+      const consoleOrgSlug = document.getElementById('consoleOrgSlug');
+      const consoleOrgMeta = document.getElementById('consoleOrgMeta');
+      const crumbOrg = document.getElementById('crumbOrg');
+      const crumbProject = document.getElementById('crumbProject');
+      const crumbEnv = document.getElementById('crumbEnv');
+      const consoleKpis = document.getElementById('consoleKpis');
+      const consoleTableTitle = document.getElementById('consoleTableTitle');
+      const consoleTableSub = document.getElementById('consoleTableSub');
+      const consoleContent = document.getElementById('consoleContent');
+      const navCountSecrets = document.getElementById('navCountSecrets');
+      const navCountHitl = document.getElementById('navCountHitl');
+      const navCountAgents = document.getElementById('navCountAgents');
+      const railHitlBadge = document.getElementById('railHitlBadge');
+      const trayHitlCount = document.getElementById('trayHitlCount');
+      const consoleEmitEventBtn = document.getElementById('consoleEmitEventBtn');
+
+      function renderConsole(flashFirstRow) {
+        const orgData = consoleOrgs[consoleState.org];
+        const pendingApprovals = orgData.approvals.filter((a) => a.status === 'pending').length;
+
+        orgWraps.forEach((w) => {
+          w.classList.toggle('is-active', w.dataset.org === consoleState.org);
+        });
+        envPills.forEach((p) => {
+          p.classList.toggle('is-active', p.dataset.env === consoleState.env);
+        });
+        navViewBtns.forEach((btn) => {
+          btn.classList.toggle('is-active', btn.dataset.consoleView === consoleState.view);
+        });
+
+        consoleOrgName.textContent = orgData.name;
+        consoleOrgSlug.textContent = orgData.slug;
+        consoleOrgSlug.style.color = orgData.accent;
+        consoleOrgCard.style.background = `linear-gradient(135deg, ${orgData.tint} 0%, #111622 100%)`;
+        consoleOrgMeta.textContent = `Project: ${orgData.project} · DEK v1`;
+
+        crumbOrg.textContent = orgData.name;
+        crumbProject.textContent = orgData.project;
+        crumbEnv.textContent = consoleState.env;
+
+        navCountSecrets.textContent = String(orgData.secrets.length);
+        navCountHitl.textContent = String(pendingApprovals);
+        navCountAgents.textContent = String(orgData.agents.length);
+        railHitlBadge.textContent = String(pendingApprovals);
+        railHitlBadge.style.display = pendingApprovals > 0 ? 'flex' : 'none';
+        trayHitlCount.textContent = pendingApprovals + ' pending';
+
+        consoleKpis.innerHTML = orgData.kpis
+          .map(
+            (k) => `
+            <div class="kv-kpi">
+              <div class="kv-kpi-label">${k.label}</div>
+              <div class="kv-kpi-val" style="${k.val === 'VALID' ? 'color:var(--emerald-bright);' : ''}">${k.val}</div>
+            </div>`
+          )
+          .join('');
+
+        if (consoleState.view === 'telemetry') {
+          consoleTableTitle.innerHTML = `<span class="pulse-dot" style="width:7px;height:7px;"></span> Live Proxy Telemetry Stream (${consoleState.env.toUpperCase()})`;
+          consoleTableSub.textContent = 'Real-time SSE · SHA-256 hash-chained audit';
+          consoleContent.innerHTML = orgData.feed
+            .map((row, idx) => {
+              const decCls =
+                row.dec === 'allow'
+                  ? 'kv-dec-allow'
+                  : row.dec === 'redact'
+                  ? 'kv-dec-redact'
+                  : row.dec === 'hitl'
+                  ? 'kv-dec-hitl'
+                  : 'kv-dec-honey';
+              return `
+              <div class="kv-feed-row ${flashFirstRow && idx === 0 ? 'is-new' : ''}">
+                <span style="color:var(--text-muted);">${row.time}</span>
+                <span><span class="kv-decision-pill ${decCls}">${row.decLabel}</span></span>
+                <span class="kv-truncate" style="color:var(--text-primary);">${row.route}</span>
+                <span class="kv-truncate kv-feed-col-hide-sm" style="color:var(--text-secondary);">${row.agent}</span>
+                <span class="kv-feed-col-hide-sm" style="text-align:right;color:var(--text-muted);">${row.lat}</span>
+              </div>`;
+            })
+            .join('');
+        } else if (consoleState.view === 'vault') {
+          consoleTableTitle.innerHTML = `Strict Write-Only Secrets Vault (${consoleState.env.toUpperCase()})`;
+          consoleTableSub.textContent = 'AES-256-GCM + Row AAD · Plaintext readback permanently disabled';
+          consoleContent.innerHTML = orgData.secrets
+            .map(
+              (s) => `
+              <div class="kv-feed-row">
+                <span class="badge badge-emerald" style="padding:2px 6px;font-size:0.62rem;">${s.ver}</span>
+                <span style="color:var(--cyan-bright);">${s.auth}</span>
+                <span class="kv-truncate" style="color:var(--text-primary);font-weight:600;">${s.name}</span>
+                <span class="kv-truncate kv-feed-col-hide-sm" style="color:var(--text-secondary);">${s.fp} · ${s.host}</span>
+                <span class="kv-feed-col-hide-sm" style="text-align:right;color:var(--text-muted);">WRITE-ONLY</span>
+              </div>`
+            )
+            .join('');
+        } else if (consoleState.view === 'approvals') {
+          consoleTableTitle.innerHTML = `Human-in-the-Loop (HITL) Approval Queue`;
+          consoleTableSub.textContent = 'Approve 1-time or timed JIT window before decrypt';
+          if (orgData.approvals.length === 0) {
+            consoleContent.innerHTML = `<div style="padding:28px 18px;text-align:center;font-family:var(--font-mono);font-size:0.78rem;color:var(--text-muted);">No pending HITL requests in ${orgData.name}. Switch to ZH or FT to inspect an active approval gate.</div>`;
+          } else {
+            consoleContent.innerHTML = orgData.approvals
+              .map(
+                (a, idx) => `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px;border-bottom:1px solid rgba(30,38,56,0.72);flex-wrap:wrap;">
+                  <div style="min-width:0;">
+                    <div class="mono" style="font-size:0.76rem;color:var(--text-primary);font-weight:700;">
+                      ${a.route}
+                      <span class="badge ${a.status === 'approved' ? 'badge-emerald' : 'badge-amber'}" style="margin-left:6px;padding:1px 7px;font-size:0.62rem;">${a.status.toUpperCase()}</span>
+                    </div>
+                    <div class="mono" style="font-size:0.7rem;color:var(--text-secondary);margin-top:3px;">
+                      ${a.id} · agent: ${a.agent} · "${a.reason}"
+                    </div>
+                  </div>
+                  <div>
+                    ${
+                      a.status === 'pending'
+                        ? `<button type="button" class="btn-hitl-approve" data-console-approve="${idx}">Approve JIT (30m)</button>`
+                        : `<button type="button" class="btn-hitl-reset" data-console-reset="${idx}">Reset Demo</button>`
+                    }
+                  </div>
+                </div>`
+              )
+              .join('');
+
+            consoleContent.querySelectorAll('[data-console-approve]').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                const i = Number(btn.dataset.consoleApprove);
+                orgData.approvals[i].status = 'approved';
+                orgData.feed.unshift({
+                  time: new Date().toTimeString().slice(0, 8),
+                  dec: 'allow',
+                  decLabel: 'ALLOW',
+                  route: orgData.approvals[i].route + ' (JIT)',
+                  agent: orgData.approvals[i].agent,
+                  lat: '162ms',
+                });
+                renderConsole(true);
+              });
+            });
+            consoleContent.querySelectorAll('[data-console-reset]').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                const i = Number(btn.dataset.consoleReset);
+                orgData.approvals[i].status = 'pending';
+                renderConsole(false);
+              });
+            });
+          }
+        } else {
+          consoleTableTitle.innerHTML = `Scoped Data-Plane Agents &amp; Honey Tokens`;
+          consoleTableSub.textContent = 'SHA-256 hashed kvp_... tokens · 403 on Control Plane';
+          consoleContent.innerHTML = orgData.agents
+            .map(
+              (ag) => `
+              <div class="kv-feed-row">
+                <span class="badge ${ag.mode === 'Honey Token' ? 'badge-crimson' : 'badge-cyan'}" style="padding:2px 6px;font-size:0.6rem;">${ag.mode === 'Honey Token' ? 'CANARY' : 'AGENT'}</span>
+                <span style="color:var(--text-primary);font-weight:600;" class="kv-truncate">${ag.name}</span>
+                <span class="kv-truncate" style="color:var(--cyan-bright);">${ag.prefix}</span>
+                <span class="kv-truncate kv-feed-col-hide-sm" style="color:var(--text-secondary);">${ag.scope}</span>
+                <span class="kv-feed-col-hide-sm" style="text-align:right;color:var(--text-muted);">${ag.mode}</span>
+              </div>`
+            )
+            .join('');
+        }
+      }
+
+      orgWraps.forEach((wrap) => {
+        wrap.querySelector('.kv-org-tile').addEventListener('click', () => {
+          consoleState.org = wrap.dataset.org;
+          renderConsole(false);
+        });
+      });
+
+      envPills.forEach((pill) => {
+        pill.addEventListener('click', () => {
+          consoleState.env = pill.dataset.env;
+          renderConsole(false);
+        });
+      });
+
+      navViewBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          consoleState.view = btn.dataset.consoleView;
+          renderConsole(false);
+        });
+      });
+
+      // Simulate Live SSE Event Button
+      const sampleEvents = [
+        { dec: 'allow', decLabel: 'ALLOW', route: 'POST /r/anthropic/v1/messages', agent: 'claude-code-mcp', lat: '194ms' },
+        { dec: 'redact', decLabel: 'REDACTED', route: 'POST /v1/proxy → debug.upstream.io', agent: 'qa-agent', lat: '84ms' },
+        { dec: 'allow', decLabel: 'ALLOW', route: 'GET /r/openai/v1/models', agent: 'cursor-local', lat: '61ms' },
+        { dec: 'honey', decLabel: 'HONEY', route: 'POST /r/openai/v1/chat (kvp_honey_…)', agent: 'canary-trap-01', lat: '1ms' },
+      ];
+      let sampleCursor = 0;
+
+      if (consoleEmitEventBtn) {
+        consoleEmitEventBtn.addEventListener('click', () => {
+          const orgData = consoleOrgs[consoleState.org];
+          const next = sampleEvents[sampleCursor % sampleEvents.length];
+          sampleCursor += 1;
+          orgData.feed.unshift({
+            time: new Date().toTimeString().slice(0, 8),
+            dec: next.dec,
+            decLabel: next.decLabel,
+            route: next.route,
+            agent: next.agent,
+            lat: next.lat,
+          });
+          if (orgData.feed.length > 6) orgData.feed.pop();
+          consoleState.view = 'telemetry';
+          renderConsole(true);
+        });
+      }
+
+      // Menu Bar Tray Popover Toggle
+      const trayToggleBtn = document.getElementById('trayToggleBtn');
+      const trayPopover = document.getElementById('trayPopover');
+      if (trayToggleBtn && trayPopover) {
+        trayToggleBtn.addEventListener('click', () => {
+          const isOpen = trayPopover.classList.toggle('is-open');
+          trayToggleBtn.classList.toggle('is-open', isOpen);
+          trayToggleBtn.setAttribute('aria-expanded', String(isOpen));
+        });
+      }
+
+      renderConsole(false);
+
+      /* ----------------------------------------------------------------------
+         5. SIGNATURE INTERACTIVE #3: 60-Second Integration Switcher
+         ---------------------------------------------------------------------- */
+      const qsData = {
+        docker: {
+          raw: `docker run -d \\
+  --name keyveil \\
+  --restart unless-stopped \\
+  -p 127.0.0.1:4040:4040 \\
+  -e KEYVEIL_MASTER_KEY="v1:$(openssl rand -hex 32)" \\
+  -v keyveil_data:/data \\
+  --read-only \\
+  --tmpfs /tmp:noexec,nosuid,size=64m \\
+  --cap-drop ALL \\
+  --security-opt no-new-privileges:true \\
+  ghcr.io/zhukapp/keyveil:latest`,
+          html: `<span class="tok-em">docker run</span> -d \\
+  --name keyveil \\
+  --restart unless-stopped \\
+  -p <span class="tok-cy">127.0.0.1:4040:4040</span> \\
+  -e <span class="tok-am">KEYVEIL_MASTER_KEY</span>=<span class="tok-em">"v1:$(openssl rand -hex 32)"</span> \\
+  -v keyveil_data:/data \\
+  <span class="tok-cy">--read-only</span> \\
+  --tmpfs /tmp:noexec,nosuid,size=64m \\
+  <span class="tok-cy">--cap-drop ALL</span> \\
+  --security-opt no-new-privileges:true \\
+  <span class="tok-url">ghcr.io/zhukapp/keyveil:latest</span>`,
+          title: 'Single Hardened Container (Zero DB)',
+          desc: 'Multi-arch images (linux/amd64, linux/arm64) with SBOM & provenance attestations. Open http://localhost:4040 to finish the one-time Admin Setup wizard.',
+          notes: [
+            'Back up your generated <code>KEYVEIL_MASTER_KEY</code> in a password manager or KMS — without it, <code>keyveil_data</code> is cryptographically unrecoverable.',
+            'Need HTTPS? Use <code>docker-compose.release.yml</code> with the built-in Caddy TLS block.',
+            'Verify container readiness anytime with <code>curl -s http://localhost:4040/health</code>.',
+          ],
+        },
+        sdk: {
+          raw: `# Option A — Zero-Rewrite Official SDKs (2 env vars)
+export OPENAI_BASE_URL="http://localhost:4040/r/openai/v1"
+export OPENAI_API_KEY="kvp_your_scoped_agent_token"
+
+export ANTHROPIC_BASE_URL="http://localhost:4040/r/anthropic"
+export ANTHROPIC_API_KEY="kvp_your_scoped_agent_token"
+
+# Option B — @keyveil/sdk with HITL justification
+import OpenAI from 'openai';
+import { KeyveilClient } from '@keyveil/sdk';
+
+const kv = new KeyveilClient({
+  baseUrl: process.env.KEYVEIL_URL!,
+  token: process.env.KEYVEIL_TOKEN!, // kvp_... only
+});
+
+const openai = new OpenAI(kv.openAIConfig('openai'));
+
+const res = await kv.proxy('https://api.stripe.com/v1/refunds', {
+  method: 'POST',
+  json: { charge: 'ch_123', amount: 1000 },
+  justification: 'Customer requested partial refund on ticket #4812',
+});`,
+          html: `<span class="tok-dim"># Option A — Zero-Rewrite Official SDKs (2 env vars)</span>
+<span class="tok-em">export</span> OPENAI_BASE_URL=<span class="tok-cy">"http://localhost:4040/r/openai/v1"</span>
+<span class="tok-em">export</span> OPENAI_API_KEY=<span class="tok-am">"kvp_your_scoped_agent_token"</span>
+
+<span class="tok-em">export</span> ANTHROPIC_BASE_URL=<span class="tok-cy">"http://localhost:4040/r/anthropic"</span>
+<span class="tok-em">export</span> ANTHROPIC_API_KEY=<span class="tok-am">"kvp_your_scoped_agent_token"</span>
+
+<span class="tok-dim"># Option B — @keyveil/sdk with HITL justification</span>
+<span class="tok-em">import</span> OpenAI <span class="tok-em">from</span> <span class="tok-cy">'openai'</span>;
+<span class="tok-em">import</span> { KeyveilClient } <span class="tok-em">from</span> <span class="tok-cy">'@keyveil/sdk'</span>;
+
+<span class="tok-em">const</span> kv = <span class="tok-em">new</span> KeyveilClient({
+  baseUrl: process.env.KEYVEIL_URL!,
+  token: process.env.KEYVEIL_TOKEN!, <span class="tok-dim">// kvp_... only</span>
+});
+
+<span class="tok-em">const</span> openai = <span class="tok-em">new</span> OpenAI(kv.openAIConfig(<span class="tok-cy">'openai'</span>));
+
+<span class="tok-em">const</span> res = <span class="tok-em">await</span> kv.proxy(<span class="tok-cy">'https://api.stripe.com/v1/refunds'</span>, {
+  method: <span class="tok-cy">'POST'</span>,
+  json: { charge: <span class="tok-cy">'ch_123'</span>, amount: <span class="tok-am">1000</span> },
+  justification: <span class="tok-cy">'Customer requested partial refund on ticket #4812'</span>,
+});`,
+          title: 'Drop-In Reverse Proxy & Typed SDK',
+          desc: 'Official OpenAI and Anthropic clients work out of the box with zero OS CA cert installation — Keyveil strips kvp_... and injects the real key in RAM.',
+          notes: [
+            'Supports all 7 auth injection modes: Bearer, Basic, Header, Query, Cookie, JSON Body, and OAuth2.',
+            '<code>kv.buildChildEnv()</code> spawns child processes while unconditionally stripping <code>KEYVEIL_MASTER_KEY</code> &amp; raw secrets.',
+            'Every response exposes <code>requestId</code>, <code>decision</code>, and <code>redactionsCount</code>.',
+          ],
+        },
+        mcp: {
+          raw: `{
+  "mcpServers": {
+    "keyveil": {
+      "command": "node",
+      "args": ["/absolute/path/to/keyveil/packages/mcp/dist/index.js"],
+      "env": {
+        "KEYVEIL_URL": "http://localhost:4040",
+        "KEYVEIL_TOKEN": "kvp_default_agent_token",
+        "KEYVEIL_TOKENS": "{\\"github\\":\\"kvp_github_readonly\\",\\"stripe\\":\\"kvp_stripe_hitl\\",\\"openai\\":\\"kvp_openai_prod\\"}"
+      }
+    }
+  }
+}`,
+          html: `{
+  <span class="tok-key">"mcpServers"</span>: {
+    <span class="tok-em">"keyveil"</span>: {
+      <span class="tok-key">"command"</span>: <span class="tok-cy">"node"</span>,
+      <span class="tok-key">"args"</span>: [<span class="tok-cy">"/absolute/path/to/keyveil/packages/mcp/dist/index.js"</span>],
+      <span class="tok-key">"env"</span>: {
+        <span class="tok-key">"KEYVEIL_URL"</span>: <span class="tok-cy">"http://localhost:4040"</span>,
+        <span class="tok-key">"KEYVEIL_TOKEN"</span>: <span class="tok-am">"kvp_default_agent_token"</span>,
+        <span class="tok-key">"KEYVEIL_TOKENS"</span>: <span class="tok-url">"{\\"github\\":\\"kvp_github_readonly\\",\\"stripe\\":\\"kvp_stripe_hitl\\",\\"openai\\":\\"kvp_openai_prod\\"}"</span>
+      }
+    }
+  }
+}`,
+          title: 'Data-Plane-Only MCP Server',
+          desc: 'Drop into Claude Code, Cursor, or Claude Desktop. Zero-dependency stdio MCP server exposing ONLY 2 safe tools and ZERO admin or vault-mutation capabilities.',
+          notes: [
+            '<code>keyveil_whoami</code> — lets the coding agent inspect its active grant scope with zero secret exposure.',
+            '<code>keyveil_proxy_request</code> — invokes upstream APIs via Reverse Proxy or Explicit Gateway with automatic secret scrubbing.',
+            'Even under prompt injection, the agent cannot read secrets, mint grants, or access <code>/api/v1/*</code>.',
+          ],
+        },
+        cli: {
+          raw: `# 1. Authenticate operator with kvo_... (stored 0600; refuses kvp_...)
+keyveil login --url http://localhost:4040 --token kvo_... --profile default
+
+# 2. Store write-only secret via --stdin (never enters shell history!)
+printf '%s' "$RAW_KEY" | keyveil secrets add \\
+  --project <projectId> --env prod --name "OpenAI Prod" \\
+  --provider openai --auth-type bearer --host api.openai.com \\
+  --stdin --create-route
+
+# 3. Migrate .env into Keyveil & write zero-secret .env.keyveil
+keyveil import-env .env --push --project <projectId> --env prod \\
+  --create-routes --out .env.keyveil
+
+# 4. HITL approvals, break-glass kill switch & safe child execution
+keyveil approvals approve <approvalId> --duration 30 --note "Release window"
+keyveil kill-switch on
+keyveil run --url http://localhost:4040 --token kvp_... \\
+  --route openai --provider openai -- node my-agent.js`,
+          html: `<span class="tok-dim"># 1. Authenticate operator with kvo_... (stored 0600; refuses kvp_...)</span>
+<span class="tok-em">keyveil login</span> --url http://localhost:4040 --token <span class="tok-em">kvo_...</span> --profile default
+
+<span class="tok-dim"># 2. Store write-only secret via --stdin (never enters shell history!)</span>
+printf <span class="tok-cy">'%s'</span> "$RAW_KEY" | <span class="tok-em">keyveil secrets add</span> \\
+  --project &lt;projectId&gt; --env prod --name <span class="tok-cy">"OpenAI Prod"</span> \\
+  --provider openai --auth-type bearer --host api.openai.com \\
+  <span class="tok-cy">--stdin --create-route</span>
+
+<span class="tok-dim"># 3. Migrate .env into Keyveil &amp; write zero-secret .env.keyveil</span>
+<span class="tok-em">keyveil import-env</span> .env --push --project &lt;projectId&gt; --env prod \\
+  --create-routes --out .env.keyveil
+
+<span class="tok-dim"># 4. HITL approvals, break-glass kill switch &amp; safe child execution</span>
+<span class="tok-em">keyveil approvals approve</span> &lt;approvalId&gt; --duration 30 --note <span class="tok-cy">"Release window"</span>
+<span class="tok-cr">keyveil kill-switch on</span>
+<span class="tok-em">keyveil run</span> --url http://localhost:4040 --token <span class="tok-am">kvp_...</span> \\
+  --route openai --provider openai -- node my-agent.js`,
+          title: 'Admin + Developer CLI (@keyveil/cli)',
+          desc: 'Manage orgs, projects, write-only secrets, scoped grants, HITL approvals, and break-glass controls — or audit raw .env sprawl safely.',
+          notes: [
+            'Run <code>keyveil lens .</code> to recursively discover raw secrets in <code>.env*</code> files strictly masked.',
+            'Run <code>keyveil doctor --url http://localhost:4040</code> to verify Node &gt;= 24, Master Key format, and Kill Switch state.',
+            '<code>keyveil run</code> strips raw secrets and <code>KEYVEIL_MASTER_KEY</code> from the child environment automatically.',
+          ],
+        },
+      };
+
+      let activeQs = 'docker';
+      const qsTabs = document.querySelectorAll('.qs-tab');
+      const qsCode = document.getElementById('qsCode');
+      const qsAside = document.getElementById('qsAside');
+      const qsCopyBtn = document.getElementById('qsCopyBtn');
+
+      function renderQuickstart() {
+        const d = qsData[activeQs];
+        qsTabs.forEach((t) => {
+          const on = t.dataset.qs === activeQs;
+          t.classList.toggle('is-active', on);
+          t.setAttribute('aria-selected', String(on));
+        });
+        qsCode.innerHTML = d.html;
+        qsAside.innerHTML = `
+          <div>
+            <h4>${d.title}</h4>
+            <p>${d.desc}</p>
+            <ul class="qs-notes">
+              ${d.notes.map((n) => `<li><span style="color:var(--emerald-bright);">▸</span><span>${n}</span></li>`).join('')}
+            </ul>
+          </div>
+          <div style="padding-top:12px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;font-family:var(--font-mono);font-size:0.72rem;color:var(--text-muted);">
+            <span>Open-Source MIT</span>
+            <a href="https://github.com/zhukapp/keyveil" target="_blank" rel="noopener noreferrer" style="color:var(--emerald-bright);">Full docs →</a>
+          </div>
+        `;
+      }
+
+      qsTabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          activeQs = tab.dataset.qs;
+          renderQuickstart();
+        });
+      });
+
+      if (qsCopyBtn) {
+        qsCopyBtn.addEventListener('click', () => {
+          copyText(qsData[activeQs].raw, qsCopyBtn, 'Copy Snippet', 'Copied ✓');
+        });
+      }
+
+      renderQuickstart();
+
+      /* ----------------------------------------------------------------------
+         6. Scroll Reveal Observer
+         ---------------------------------------------------------------------- */
+      const revealEls = document.querySelectorAll('.reveal');
+      if ('IntersectionObserver' in window) {
+        const io = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add('is-visible');
+                io.unobserve(entry.target);
+              }
+            });
+          },
+          { threshold: 0.08, rootMargin: '0px 0px -32px 0px' }
+        );
+        revealEls.forEach((el) => {
+          if (!el.classList.contains('is-visible')) io.observe(el);
+        });
+      } else {
+        revealEls.forEach((el) => el.classList.add('is-visible'));
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,207 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" fill="none" role="img" aria-label="Keyveil — Access without possession. Self-hosted zero-exposure secrets vault and credential-injecting proxy for humans, apps, and AI agents.">
+  <defs>
+    <clipPath id="kv-d-card-clip">
+      <rect x="1" y="1" width="1278" height="358" rx="20" />
+    </clipPath>
+
+    <linearGradient id="kv-d-bg" x1="0" y1="0" x2="1280" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b1018" />
+      <stop offset="52%" stop-color="#0d131d" />
+      <stop offset="100%" stop-color="#090f18" />
+    </linearGradient>
+
+    <linearGradient id="kv-d-top-highlight" x1="120" y1="0" x2="1160" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0" />
+      <stop offset="30%" stop-color="#10b981" stop-opacity="0.55" />
+      <stop offset="70%" stop-color="#06b6d4" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0" />
+    </linearGradient>
+
+    <radialGradient id="kv-d-glow-left" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(150 96) rotate(25) scale(360 220)">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.16" />
+      <stop offset="55%" stop-color="#06b6d4" stop-opacity="0.05" />
+      <stop offset="100%" stop-color="#0b1018" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="kv-d-glow-right" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(940 180) scale(350 180)">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.17" />
+      <stop offset="55%" stop-color="#06b6d4" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#0b1018" stop-opacity="0" />
+    </radialGradient>
+
+    <pattern id="kv-d-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1" fill="#334155" fill-opacity="0.45" />
+    </pattern>
+
+    <linearGradient id="kv-d-accent" x1="160" y1="130" x2="540" y2="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#22d3ee" />
+    </linearGradient>
+
+    <linearGradient id="kv-d-shield-stroke" x1="12" y1="8" x2="52" y2="57" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#06b6d4" />
+    </linearGradient>
+
+    <linearGradient id="kv-d-shield-fill" x1="32" y1="10" x2="32" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.06" />
+    </linearGradient>
+
+    <linearGradient id="kv-d-divider" x1="620" y1="32" x2="620" y2="328" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e293b" stop-opacity="0" />
+      <stop offset="20%" stop-color="#1e293b" stop-opacity="0.9" />
+      <stop offset="80%" stop-color="#1e293b" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#1e293b" stop-opacity="0" />
+    </linearGradient>
+
+    <linearGradient id="kv-d-vault-border" x1="652" y1="134" x2="1224" y2="226" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.9" />
+      <stop offset="50%" stop-color="#14b8a6" stop-opacity="0.7" />
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.9" />
+    </linearGradient>
+
+    <linearGradient id="kv-d-vault-fill" x1="652" y1="134" x2="1224" y2="226" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0d2322" stop-opacity="0.92" />
+      <stop offset="55%" stop-color="#0c1c22" stop-opacity="0.94" />
+      <stop offset="100%" stop-color="#0a1a24" stop-opacity="0.92" />
+    </linearGradient>
+  </defs>
+
+  <!-- Main Card Frame (blends cleanly onto GitHub Dark #0d1117) -->
+  <g clip-path="url(#kv-d-card-clip)">
+    <rect x="0" y="0" width="1280" height="360" fill="url(#kv-d-bg)" />
+    <rect x="0" y="0" width="1280" height="360" fill="url(#kv-d-dots)" />
+    <rect x="0" y="0" width="1280" height="360" fill="url(#kv-d-glow-left)" />
+    <rect x="0" y="0" width="1280" height="360" fill="url(#kv-d-glow-right)" />
+
+    <!-- Subtle top emerald-to-cyan sheen -->
+    <line x1="120" y1="1.5" x2="1160" y2="1.5" stroke="url(#kv-d-top-highlight)" stroke-width="1.5" />
+
+    <!-- LEFT COLUMN: Brand Identity & Value Prop -->
+    <!-- Keyveil Shield Tile -->
+    <rect x="56" y="48" width="60" height="60" rx="15" fill="#0f1722" stroke="#1e293b" stroke-width="1.25" />
+    <g transform="translate(59.1 51.1) scale(0.84)">
+      <path d="M32 6L54 15.5V31.5C54 44.8 44.6 55.2 32 59C19.4 55.2 10 44.8 10 31.5V15.5L32 6Z" fill="url(#kv-d-shield-fill)" stroke="url(#kv-d-shield-stroke)" stroke-width="2.4" stroke-linejoin="round" />
+      <path d="M32 14L46.5 20.4V31.3C46.5 40.2 40.3 47.4 32 50.3C23.7 47.4 17.5 40.2 17.5 31.3V20.4L32 14Z" stroke="#06b6d4" stroke-opacity="0.45" stroke-width="1.25" stroke-dasharray="3 2.5" />
+      <circle cx="32" cy="28.5" r="5.2" fill="#10b981" />
+      <path d="M29.4 32.4L27.8 43.2H36.2L34.6 32.4H29.4Z" fill="#06b6d4" />
+      <line x1="17" y1="31.5" x2="23.5" y2="31.5" stroke="#10b981" stroke-opacity="0.65" stroke-width="1.4" />
+      <line x1="40.5" y1="31.5" x2="47" y2="31.5" stroke="#06b6d4" stroke-opacity="0.65" stroke-width="1.4" />
+    </g>
+
+    <!-- Keyveil Wordmark -->
+    <text x="132" y="92" fill="#f8fafc" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="42" font-weight="800" letter-spacing="-1.2">Keyveil</text>
+
+    <!-- MIT Open Source Pill -->
+    <rect x="298" y="65" width="190" height="26" rx="13" fill="#10b981" fill-opacity="0.12" stroke="#10b981" stroke-opacity="0.38" stroke-width="1" />
+    <circle cx="312" cy="78" r="3" fill="#34d399" />
+    <text x="322" y="82" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" letter-spacing="0.4">MIT OPEN SOURCE · v1.1</text>
+
+    <!-- Headline -->
+    <text x="56" y="160" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="35" font-weight="800" letter-spacing="-0.85">
+      <tspan fill="#f8fafc">Access</tspan><tspan dx="10" fill="url(#kv-d-accent)">without possession.</tspan>
+    </text>
+
+    <!-- Subtitle -->
+    <text x="56" y="198" fill="#94a3b8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15.5" font-weight="400">Self-hosted zero-exposure secrets vault &amp; credential-injecting</text>
+    <text x="56" y="223" fill="#94a3b8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15.5" font-weight="400">proxy for humans, apps, and AI agents.</text>
+
+    <!-- Bottom Mono Pills -->
+    <rect x="56" y="264" width="186" height="36" rx="10" fill="#111827" stroke="#10b981" stroke-opacity="0.45" stroke-width="1.15" />
+    <circle cx="76" cy="282" r="7" fill="#10b981" fill-opacity="0.2" />
+    <circle cx="76" cy="282" r="3.5" fill="#10b981" />
+    <text x="92" y="287" fill="#e2e8f0" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13.5" font-weight="600">keyveil.zhuk.app</text>
+
+    <rect x="254" y="264" width="234" height="36" rx="10" fill="#0f1722" stroke="#1e293b" stroke-width="1.15" />
+    <text x="371" y="287" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="500">Docker · macOS · CLI · MCP</text>
+
+    <!-- Subtle Vertical Divider -->
+    <line x1="620" y1="32" x2="620" y2="328" stroke="url(#kv-d-divider)" stroke-width="1" />
+
+    <!-- RIGHT COLUMN: 3-Node Architecture Flow -->
+
+    <!-- Node 1: AI Agents & Apps -->
+    <rect x="652" y="28" width="572" height="72" rx="14" fill="#111827" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.25" />
+    <rect x="668" y="44" width="40" height="40" rx="10" fill="#0b1220" stroke="#334155" stroke-width="1" />
+    <!-- Terminal / Agent prompt glyph -->
+    <path d="M680 58L687 64L680 70" stroke="#22d3ee" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <line x1="690" y1="70" x2="698" y2="70" stroke="#34d399" stroke-width="2" stroke-linecap="round" />
+
+    <text x="722" y="61" fill="#f1f5f9" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15.5" font-weight="700">AI Agents &amp; Apps</text>
+    <text x="722" y="82" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="500">Claude Code · Cursor · @keyveil/sdk · CI Runners</text>
+
+    <!-- Node 1 Right Pills -->
+    <rect x="938" y="42" width="156" height="24" rx="12" fill="#06b6d4" fill-opacity="0.12" stroke="#06b6d4" stroke-opacity="0.38" stroke-width="1" />
+    <text x="1016" y="58" text-anchor="middle" fill="#67e8f9" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600">kvp_... scoped token</text>
+
+    <rect x="1102" y="42" width="108" height="24" rx="12" fill="#10b981" fill-opacity="0.12" stroke="#10b981" stroke-opacity="0.38" stroke-width="1" />
+    <text x="1156" y="58" text-anchor="middle" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600">zero raw keys</text>
+
+    <!-- Connector 1: Node 1 -> Node 2 -->
+    <line x1="938" y1="100" x2="938" y2="128" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 3" />
+    <polygon points="933,124 943,124 938,133" fill="#38bdf8" />
+    <text x="924" y="121" text-anchor="end" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="500">Outbound API request</text>
+    <text x="952" y="121" text-anchor="start" fill="#67e8f9" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600">Bearer kvp_... → /r/:slug/*</text>
+
+    <!-- Node 2: Keyveil Vault Proxy (Highlighted Emerald Shield Glow) -->
+    <rect x="649" y="131" width="578" height="98" rx="16" fill="#10b981" fill-opacity="0.06" stroke="#10b981" stroke-opacity="0.18" stroke-width="1" />
+    <rect x="652" y="134" width="572" height="92" rx="14" fill="url(#kv-d-vault-fill)" stroke="url(#kv-d-vault-border)" stroke-width="1.75" />
+
+    <!-- Mini Shield Emblem inside Node 2 -->
+    <rect x="668" y="158" width="44" height="44" rx="11" fill="#09151a" stroke="#10b981" stroke-opacity="0.5" stroke-width="1.1" />
+    <g transform="translate(671.5 161.5) scale(0.58)">
+      <path d="M32 6L54 15.5V31.5C54 44.8 44.6 55.2 32 59C19.4 55.2 10 44.8 10 31.5V15.5L32 6Z" fill="url(#kv-d-shield-fill)" stroke="url(#kv-d-shield-stroke)" stroke-width="2.6" stroke-linejoin="round" />
+      <circle cx="32" cy="28.5" r="5.2" fill="#10b981" />
+      <path d="M29.4 32.4L27.8 43.2H36.2L34.6 32.4H29.4Z" fill="#06b6d4" />
+    </g>
+
+    <text x="726" y="170" fill="#f8fafc" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16.5" font-weight="800">Keyveil Vault Proxy</text>
+
+    <!-- Node 2 Status Badge -->
+    <rect x="1044" y="150" width="166" height="24" rx="12" fill="#10b981" fill-opacity="0.16" stroke="#10b981" stroke-opacity="0.45" stroke-width="1" />
+    <circle cx="1059" cy="162" r="3" fill="#34d399" />
+    <text x="1069" y="166" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="0.4">PRE-DECRYPT POLICY</text>
+
+    <!-- Node 2 Feature Chips: Write-Only AES-256-GCM · SSRF · Scrubber · HITL -->
+    <rect x="726" y="188" width="204" height="24" rx="7" fill="#09151d" stroke="#10b981" stroke-opacity="0.35" stroke-width="1" />
+    <text x="828" y="204" text-anchor="middle" fill="#a7f3d0" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600">Write-Only AES-256-GCM</text>
+
+    <rect x="940" y="188" width="74" height="24" rx="7" fill="#09151d" stroke="#06b6d4" stroke-opacity="0.35" stroke-width="1" />
+    <text x="977" y="204" text-anchor="middle" fill="#a5f3fc" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600">SSRF</text>
+
+    <rect x="1024" y="188" width="100" height="24" rx="7" fill="#09151d" stroke="#06b6d4" stroke-opacity="0.35" stroke-width="1" />
+    <text x="1074" y="204" text-anchor="middle" fill="#a5f3fc" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600">Scrubber</text>
+
+    <rect x="1134" y="188" width="76" height="24" rx="7" fill="#09151d" stroke="#10b981" stroke-opacity="0.35" stroke-width="1" />
+    <text x="1172" y="204" text-anchor="middle" fill="#a7f3d0" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600">HITL</text>
+
+    <!-- Connector 2: Node 2 <-> Node 3 -->
+    <line x1="926" y1="226" x2="926" y2="254" stroke="#10b981" stroke-width="1.6" />
+    <polygon points="921,250 931,250 926,259" fill="#10b981" />
+
+    <line x1="950" y1="260" x2="950" y2="232" stroke="#06b6d4" stroke-width="1.5" stroke-dasharray="3 3" />
+    <polygon points="945,236 955,236 950,227" fill="#06b6d4" />
+
+    <text x="912" y="247" text-anchor="end" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600">In-memory secret injection</text>
+    <text x="964" y="247" text-anchor="start" fill="#67e8f9" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="500">Scrubbed response stream</text>
+
+    <!-- Node 3: Upstream APIs -->
+    <rect x="652" y="260" width="572" height="72" rx="14" fill="#111827" fill-opacity="0.88" stroke="#1e293b" stroke-width="1.25" />
+    <rect x="668" y="276" width="40" height="40" rx="10" fill="#0b1220" stroke="#334155" stroke-width="1" />
+    <!-- Crisp geometric globe icon -->
+    <circle cx="688" cy="296" r="10.5" stroke="#10b981" stroke-width="1.6" />
+    <ellipse cx="688" cy="296" rx="4.8" ry="10.5" stroke="#06b6d4" stroke-width="1.3" />
+    <line x1="677.8" y1="296" x2="698.2" y2="296" stroke="#10b981" stroke-opacity="0.8" stroke-width="1.3" />
+
+    <text x="722" y="293" fill="#f1f5f9" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15.5" font-weight="700">Upstream APIs</text>
+
+    <rect x="1050" y="274" width="160" height="24" rx="12" fill="#1e293b" fill-opacity="0.7" stroke="#334155" stroke-width="1" />
+    <text x="1130" y="290" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="500">TLS · redirect: manual</text>
+
+    <text x="722" y="314" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="500">OpenAI  ·  Anthropic  ·  Stripe  ·  GitHub  ·  Resend</text>
+  </g>
+
+  <!-- Crisp Outer Border -->
+  <rect x="1" y="1" width="1278" height="358" rx="20" stroke="#1e293b" stroke-width="1.5" />
+</svg>

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="kv-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b1018" />
+      <stop offset="100%" stop-color="#05080d" />
+    </linearGradient>
+    <linearGradient id="kv-shield-stroke" x1="12" y1="8" x2="52" y2="57" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#06b6d4" />
+    </linearGradient>
+    <linearGradient id="kv-shield-fill" x1="32" y1="10" x2="32" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.06" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#kv-bg)" />
+  <path d="M32 7L53 16V31.5C53 44.2 44.1 54.1 32 57.8C19.9 54.1 11 44.2 11 31.5V16L32 7Z" fill="url(#kv-shield-fill)" stroke="url(#kv-shield-stroke)" stroke-width="2.6" stroke-linejoin="round" />
+  <path d="M32 14.5L46 20.6V31.2C46 39.8 40 46.7 32 49.5C24 46.7 18 39.8 18 31.2V20.6L32 14.5Z" stroke="#06b6d4" stroke-opacity="0.42" stroke-width="1.2" stroke-dasharray="3 2.5" />
+  <circle cx="32" cy="28.5" r="5" fill="#10b981" />
+  <path d="M29.5 32.3L28 42.6H36L34.5 32.3H29.5Z" fill="#06b6d4" />
+</svg>
