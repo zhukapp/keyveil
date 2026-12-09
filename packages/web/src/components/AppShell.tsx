@@ -1510,7 +1510,7 @@ export function AppShell({
                             opacity: active ? 1 : 0.45,
                           }}
                         />
-                        <span>{env}</span>
+                        <span className="kv-pill-text">{env}</span>
                       </button>
                     );
                   })}
@@ -1867,7 +1867,7 @@ export function AppShell({
 
               {isGlobalView ? (
                 <span
-                  className="kv-header-context-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-mono text-[11px] font-semibold shrink-0 select-none"
+                  className="kv-header-context-pill inline-flex items-center justify-center gap-1.5 h-7 px-2.5 rounded-full border font-mono text-[11px] font-semibold leading-none shrink-0 select-none"
                   style={{
                     backgroundColor: 'var(--kv-cyan-soft)',
                     borderColor: 'var(--kv-cyan-border)',
@@ -1876,14 +1876,14 @@ export function AppShell({
                   title="Global console across all organizations"
                 >
                   <Globe className="h-3 w-3 shrink-0" />
-                  <span>Global Vault</span>
+                  <span className="kv-pill-text">Global Vault</span>
                 </span>
               ) : (
                 activeProject && (
                   <button
                     type="button"
                     onClick={handleContextPillClick}
-                    className={`kv-header-context-pill relative overflow-hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-mono text-[11px] font-semibold transition-colors max-w-[240px] shrink-0 ${
+                    className={`kv-header-context-pill relative overflow-hidden inline-flex items-center justify-center gap-1.5 h-7 px-2.5 rounded-full border font-mono text-[11px] font-semibold leading-none transition-colors max-w-[240px] shrink-0 ${
                       envPalette.isProd ? 'kv-env-prod-sheen' : ''
                     }`}
                     style={{
@@ -1906,12 +1906,12 @@ export function AppShell({
                           : undefined,
                       }}
                     />
-                    <span className="truncate" style={{ color: 'var(--kv-text)' }}>
+                    <span className="kv-pill-text truncate" style={{ color: 'var(--kv-text)' }}>
                       {activeProject.name}
                     </span>
-                    <span style={{ color: 'var(--kv-text-muted)' }}>·</span>
+                    <span className="kv-pill-text" style={{ color: 'var(--kv-text-muted)' }}>·</span>
                     <span
-                      className="uppercase tracking-wider shrink-0"
+                      className="kv-pill-text uppercase tracking-wider shrink-0"
                       style={{ color: envPalette.color }}
                     >
                       {selectedEnv}
@@ -1924,7 +1924,7 @@ export function AppShell({
             {/* Right: LIVE Status + Refresh + Kill Switch */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <span
-                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-mono font-semibold tracking-wider border select-none"
+                className="inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-mono font-semibold leading-none tracking-wider border select-none"
                 style={{
                   backgroundColor:
                     liveStatus === 'live'
@@ -1970,7 +1970,7 @@ export function AppShell({
                           : 'var(--kv-text-muted)',
                   }}
                 />
-                <span>
+                <span className="kv-pill-text">
                   {liveStatus === 'live'
                     ? 'LIVE'
                     : liveStatus === 'reconnecting'
@@ -2008,7 +2008,7 @@ export function AppShell({
                       : 'Engage global emergency kill switch'
                     : 'Admin role required to toggle global kill switch'
                 }
-                className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-mono font-semibold tracking-wide transition-all disabled:opacity-45 disabled:cursor-not-allowed ${
+                className={`inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-mono font-semibold leading-none tracking-wide transition-all disabled:opacity-45 disabled:cursor-not-allowed ${
                   isKillOn ? 'kv-kill-pulse' : ''
                 }`}
                 style={{
@@ -2018,10 +2018,10 @@ export function AppShell({
                 }}
               >
                 <Power className="h-3.5 w-3.5 shrink-0" />
-                <span className="kv-kill-label-full">
+                <span className="kv-kill-label-full kv-pill-text">
                   {isKillOn ? 'KILL ACTIVE' : 'KILL SWITCH'}
                 </span>
-                <span className="kv-kill-label-short">{isKillOn ? 'ON' : 'KILL'}</span>
+                <span className="kv-kill-label-short kv-pill-text">{isKillOn ? 'ON' : 'KILL'}</span>
               </button>
             </div>
           </header>

@@ -46,7 +46,7 @@ export function StatusPill({ label, tone, mono = false, dot = false }: PillProps
   const colors = palette[tone];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium leading-tight whitespace-nowrap ${
+      className={`inline-flex items-center justify-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium leading-none whitespace-nowrap ${
         mono ? 'font-mono' : ''
       }`}
       style={{
@@ -61,7 +61,7 @@ export function StatusPill({ label, tone, mono = false, dot = false }: PillProps
           style={{ backgroundColor: colors.text }}
         />
       )}
-      {label}
+      <span className="kv-pill-text">{label}</span>
     </span>
   );
 }

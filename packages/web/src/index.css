@@ -1,6 +1,11 @@
 @import "tailwindcss";
 @import "./styles/animations.css";
 
+@theme {
+  --font-sans: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 :root,
 [data-theme="dark"] {
   --kv-rail-bg: #07090e;
@@ -290,6 +295,14 @@
 
   .kv-tabular {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Optical vertical centering for mono/caps pill & button labels */
+  .kv-pill-text {
+    display: inline-block;
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
   }
 
   .kv-killswitch-stripes {
