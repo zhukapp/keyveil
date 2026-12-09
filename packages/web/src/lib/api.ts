@@ -656,6 +656,7 @@ class KeyveilApiClient {
 
   grants = {
     list: async (filter?: {
+      projectId?: string;
       agentId?: string;
       routeId?: string;
       secretId?: string;

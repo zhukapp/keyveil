@@ -83,13 +83,20 @@ function KeyveilConsole() {
     }
   });
 
-  // Quick Create Project Modal (when switching into an org that has 0 projects)
+  // Quick Create Project Modal (when switching into an org that has 0 projects or via Project Picker)
   const [quickProjOpen, setQuickProjOpen] = useState(false);
   const [quickProjName, setQuickProjName] = useState('');
   const [quickProjSlug, setQuickProjSlug] = useState('');
   const [quickProjDesc, setQuickProjDesc] = useState('');
   const [quickProjEnvs, setQuickProjEnvs] = useState('dev, staging, prod');
   const [creatingQuickProj, setCreatingQuickProj] = useState(false);
+
+  // Quick Create Organization Modal (triggered from "+" on the far-left Org Rail)
+  const [quickOrgOpen, setQuickOrgOpen] = useState(false);
+  const [quickOrgName, setQuickOrgName] = useState('');
+  const [quickOrgSlug, setQuickOrgSlug] = useState('');
+  const [quickOrgDesc, setQuickOrgDesc] = useState('');
+  const [creatingQuickOrg, setCreatingQuickOrg] = useState(false);
 
   // Live Telemetry & Real-Time Stream State
   const [overview, setOverview] = useState<DashboardOverview | null>(null);
@@ -638,6 +645,36 @@ function KeyveilConsole() {
     }
   };
 
+  const handleQuickCreateOrg = async (e: FormEvent) => {
+    e.preventDefault();
+    setCreatingQuickOrg(true);
+    try {
+      const created = await api.organizations.create({
+        name: quickOrgName.trim(),
+        slug: quickOrgSlug.trim() || slugify(quickOrgName),
+        description: quickOrgDesc.trim(),
+      });
+      setQuickOrgOpen(false);
+      setQuickOrgName('');
+      setQuickOrgSlug('');
+      setQuickOrgDesc('');
+      setSelectedOrgId(created.id);
+      setSelectedProjectId('');
+      try {
+        localStorage.setItem(STORAGE_ORG_KEY, created.id);
+        localStorage.setItem(STORAGE_PROJECT_KEY, '');
+      } catch {
+        // ignore
+      }
+      pushToast(`Created organization "${created.name}"`, 'success');
+      await loadWorkspaceData(created.id);
+    } catch (err) {
+      pushToast(err instanceof ApiError ? err.message : 'Failed to create organization', 'error');
+    } finally {
+      setCreatingQuickOrg(false);
+    }
+  };
+
   const handleToggleKillSwitch = async (nextState: boolean) => {
     try {
       const updated = await api.system.update({ globalKillSwitch: nextState });
@@ -780,6 +817,7 @@ function KeyveilConsole() {
       selectedOrgId={selectedOrgId}
       onSelectOrg={handleSelectOrg}
       projects={orgProjects}
+      allProjects={allProjects}
       selectedProjectId={selectedProjectId}
       onSelectProject={handleSelectProject}
       selectedEnv={selectedEnv}
@@ -790,6 +828,8 @@ function KeyveilConsole() {
       onToggleTheme={toggleTheme}
       onToggleKillSwitch={handleToggleKillSwitch}
       onLogout={handleLogout}
+      onCreateOrganization={isAdmin ? () => setQuickOrgOpen(true) : undefined}
+      onCreateProject={isAdmin && selectedOrgId ? () => setQuickProjOpen(true) : undefined}
       isDesktop={desktopMode}
       desktopProfiles={desktopProfiles}
       activeDesktopProfile={activeDesktopProfile}
@@ -978,6 +1018,72 @@ function KeyveilConsole() {
               className="kv-input font-mono"
               value={quickProjEnvs}
               onChange={(e) => setQuickProjEnvs(e.target.value)}
+            />
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={quickOrgOpen}
+        onClose={() => setQuickOrgOpen(false)}
+        title="Create Organization"
+        subtitle="Isolate projects, operator tokens, secrets, and audit streams under a dedicated workspace."
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <button
+              type="button"
+              className="kv-btn-secondary"
+              onClick={() => setQuickOrgOpen(false)}
+              disabled={creatingQuickOrg}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="kv-quick-org-form"
+              className="kv-btn-primary"
+              disabled={creatingQuickOrg}
+            >
+              {creatingQuickOrg ? 'Creating…' : 'Create Organization'}
+            </button>
+          </>
+        }
+      >
+        <form id="kv-quick-org-form" onSubmit={handleQuickCreateOrg} className="space-y-4">
+          <div>
+            <label className="kv-label">Organization Name</label>
+            <input
+              type="text"
+              required
+              autoFocus
+              className="kv-input"
+              placeholder="Acme Corp"
+              value={quickOrgName}
+              onChange={(e) => {
+                setQuickOrgName(e.target.value);
+                if (!quickOrgSlug) setQuickOrgSlug(slugify(e.target.value));
+              }}
+            />
+          </div>
+          <div>
+            <label className="kv-label">Slug</label>
+            <input
+              type="text"
+              className="kv-input font-mono"
+              placeholder="acme-corp"
+              value={quickOrgSlug}
+              onChange={(e) => setQuickOrgSlug(slugify(e.target.value))}
+            />
+          </div>
+          <div>
+            <label className="kv-label">Description</label>
+            <input
+              type="text"
+              className="kv-input"
+              placeholder="Production apps & engineering services"
+              value={quickOrgDesc}
+              onChange={(e) => setQuickOrgDesc(e.target.value)}
             />
           </div>
         </form>

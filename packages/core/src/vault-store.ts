@@ -166,6 +166,7 @@ export interface AgentListFilter {
 }
 
 export interface GrantListFilter {
+  projectId?: string;
   agentId?: string;
   routeId?: string;
   secretId?: string;
@@ -2883,6 +2884,10 @@ export class KeyveilStore {
     if (orgFilter.clause) {
       clauses.push(orgFilter.clause);
       params.push(...orgFilter.params);
+    }
+    if (filter.projectId) {
+      clauses.push('(s.project_id = ? OR a.project_id = ?)');
+      params.push(filter.projectId, filter.projectId);
     }
     if (filter.agentId) {
       clauses.push('g.agent_id = ?');

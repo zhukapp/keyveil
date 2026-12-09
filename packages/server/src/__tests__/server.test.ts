@@ -2299,6 +2299,21 @@ describe('Keyveil Server — End-to-End Security & Integration Suite', () => {
       body: JSON.stringify({ organizationId: orgB.id, name: 'CLI Created Project' }),
     });
     expect(projViaBearer.status).toBe(201);
+    const cliCreatedProj = (await readJson<{ project: { id: string } }>(projViaBearer)).project;
+
+    // Project-scoped grant filtering isolates grants cleanly per project
+    const defaultProjGrants = (
+      await readJson<{ grants: Array<{ id: string }> }>(
+        await adminSession.request(`/api/v1/grants?projectId=${defaultProjectId}`),
+      )
+    ).grants;
+    expect(defaultProjGrants.length).toBeGreaterThanOrEqual(1);
+    const emptyProjGrants = (
+      await readJson<{ grants: Array<{ id: string }> }>(
+        await adminSession.request(`/api/v1/grants?projectId=${cliCreatedProj.id}`),
+      )
+    ).grants;
+    expect(emptyProjGrants).toEqual([]);
 
     const patchViaHeader = await bundle.app.request(`/api/v1/organizations/${orgB.id}`, {
       method: 'PATCH',
@@ -2362,6 +2377,9 @@ describe('Keyveil Server — End-to-End Security & Integration Suite', () => {
     // Scoped token CANNOT access orgA resources, create/delete orgs, manage users/system, or escalate token scope!
     const forbiddenScopedCalls = [
       bundle.app.request(`/api/v1/projects?organizationId=${orgA.id}`, {
+        headers: { authorization: `Bearer ${scopedOp.token}` },
+      }),
+      bundle.app.request(`/api/v1/grants?projectId=${defaultProjectId}`, {
         headers: { authorization: `Bearer ${scopedOp.token}` },
       }),
       bundle.app.request(`/api/v1/secrets/${openaiSecret.id}`, {

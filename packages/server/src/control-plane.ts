@@ -2303,14 +2303,17 @@ export function createControlPlaneRouter(
   api.get('/grants', (c) => {
     const auth = requireAuth(c);
     const organizationId = resolveQueryOrgId(c, auth);
+    const projectId = c.req.query('projectId') || undefined;
     const agentId = c.req.query('agentId') || undefined;
     const routeId = c.req.query('routeId') || undefined;
     const secretId = c.req.query('secretId') || undefined;
+    if (projectId) assertProjectAllowed(c, auth, projectId);
     if (agentId) assertAgentAllowed(c, auth, agentId);
     if (routeId) assertRouteAllowed(c, auth, routeId);
     if (secretId) assertSecretAllowed(c, auth, secretId);
 
     const grants = store.listGrants({
+      projectId,
       agentId,
       routeId,
       secretId,

@@ -68,6 +68,13 @@ export function AgentsView({
   const [secrets, setSecrets] = useState<SecretMetadata[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedAgentFilter, setSelectedAgentFilter] = useState<string>('');
+  const [prevProjectId, setPrevProjectId] = useState(projectId);
+  if (prevProjectId !== projectId) {
+    setPrevProjectId(projectId);
+    if (selectedAgentFilter !== '') {
+      setSelectedAgentFilter('');
+    }
+  }
 
   // Create/Edit Agent Modal
   const [agentModalOpen, setAgentModalOpen] = useState(false);
@@ -108,14 +115,24 @@ export function AgentsView({
       if (!projectId) return;
       if (!opts?.silent) setLoading(true);
       try {
+        const effectiveAgentId =
+          prevProjectId === projectId && selectedAgentFilter ? selectedAgentFilter : undefined;
         const [agentList, grantList, routeList, secretList] = await Promise.all([
           api.agents.list(projectId),
-          api.grants.list(selectedAgentFilter ? { agentId: selectedAgentFilter } : undefined),
+          api.grants.list({
+            projectId,
+            ...(effectiveAgentId ? { agentId: effectiveAgentId } : {}),
+          }),
           api.routes.list({ projectId }),
           api.secrets.list({ projectId }),
         ]);
+        const projectAgentIds = new Set(agentList.map((a) => a.id));
+        const projectSecretIds = new Set(secretList.map((s) => s.id));
+        const scopedGrants = grantList.filter(
+          (g) => projectAgentIds.has(g.agentId) || projectSecretIds.has(g.secretId),
+        );
         setAgents(agentList);
-        setGrants(grantList);
+        setGrants(scopedGrants);
         setRoutes(routeList);
         setSecrets(secretList);
       } catch (err) {
@@ -126,7 +143,7 @@ export function AgentsView({
         if (!opts?.silent) setLoading(false);
       }
     },
-    [projectId, selectedAgentFilter, pushToast],
+    [projectId, prevProjectId, selectedAgentFilter, pushToast],
   );
 
   useEffect(() => {

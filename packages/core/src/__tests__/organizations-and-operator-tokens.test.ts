@@ -327,6 +327,8 @@ describe('Organization-scoped filtering across resources and overview', () => {
     expect(store.listRoutes({ organizationId: orgB.id }).map((r) => r.id)).toEqual([routeB!.id]);
     expect(store.listAgents({ organizationId: orgA.id }).map((a) => a.id)).toEqual([agentA.id]);
     expect(store.listGrants({ organizationId: orgB.id }).map((g) => g.id)).toEqual([grantB.grant.id]);
+    expect(store.listGrants({ projectId: projA.id }).map((g) => g.id)).toEqual([grantA.grant.id]);
+    expect(store.listGrants({ projectId: projB.id }).map((g) => g.id)).toEqual([grantB.grant.id]);
     expect(store.listMigrationApps({ organizationId: orgA.id }).map((m) => m.name)).toEqual([
       'alpha-web',
     ]);

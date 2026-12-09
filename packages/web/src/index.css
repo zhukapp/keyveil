@@ -2,6 +2,10 @@
 
 :root,
 [data-theme="dark"] {
+  --kv-rail-bg: #07090e;
+  --kv-rail-tile: #111520;
+  --kv-rail-tile-hover: #181e2e;
+  --kv-rail-border: #191f2e;
   --kv-canvas: #090b10;
   --kv-canvas-subtle: #0d1017;
   --kv-surface: #11141c;
@@ -31,11 +35,17 @@
   --kv-glow-primary: rgba(16, 185, 129, 0.09);
   --kv-glow-secondary: rgba(6, 182, 212, 0.06);
   --kv-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  --kv-popover-shadow: 0 18px 46px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --kv-header-bg: rgba(17, 20, 28, 0.86);
   --kv-overlay: rgba(5, 7, 11, 0.76);
   color-scheme: dark;
 }
 
 [data-theme="light"] {
+  --kv-rail-bg: #e4e9f2;
+  --kv-rail-tile: #ffffff;
+  --kv-rail-tile-hover: #f8fafc;
+  --kv-rail-border: #cfd8e6;
   --kv-canvas: #f3f5f9;
   --kv-canvas-subtle: #ebeff6;
   --kv-surface: #ffffff;
@@ -65,6 +75,8 @@
   --kv-glow-primary: rgba(16, 185, 129, 0.06);
   --kv-glow-secondary: rgba(6, 182, 212, 0.05);
   --kv-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+  --kv-popover-shadow: 0 16px 40px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  --kv-header-bg: rgba(255, 255, 255, 0.88);
   --kv-overlay: rgba(15, 23, 42, 0.45);
   color-scheme: light;
 }
@@ -145,8 +157,9 @@
 
   select.kv-input,
   select.kv-select-bare {
-    appearance: none;
-    -webkit-appearance: none;
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
     color-scheme: dark;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
@@ -280,6 +293,334 @@
       rgba(185, 28, 28, 0.94) 12px,
       rgba(185, 28, 28, 0.94) 24px
     );
+  }
+
+  /* =========================================================================
+     Dual-Rail Organization Bar + Focused Project Sidebar (Direction 2)
+     ========================================================================= */
+  .kv-org-rail {
+    width: 56px;
+    flex-shrink: 0;
+    background-color: var(--kv-rail-bg);
+    border-right: 1px solid var(--kv-rail-border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 0 10px 0;
+    z-index: 45;
+    user-select: none;
+    position: relative;
+  }
+
+  .kv-org-rail-list {
+    scrollbar-width: none;
+  }
+  .kv-org-rail-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .kv-org-tile-wrap {
+    position: relative;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .kv-org-pill-bar {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 0;
+    border-radius: 0 4px 4px 0;
+    background-color: var(--org-accent, var(--kv-emerald));
+    transition:
+      height 190ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 150ms ease,
+      box-shadow 180ms ease;
+    opacity: 0;
+  }
+
+  .kv-org-tile-wrap:hover .kv-org-pill-bar {
+    height: 12px;
+    opacity: 0.78;
+  }
+
+  .kv-org-tile-wrap.is-active .kv-org-pill-bar {
+    height: 24px;
+    opacity: 1;
+    box-shadow: 0 0 10px var(--org-accent-glow, rgba(16, 185, 129, 0.5));
+  }
+
+  .kv-org-tile {
+    width: 38px;
+    height: 38px;
+    border-radius: 13px;
+    border: 1px solid var(--kv-border);
+    background-color: var(--kv-rail-tile);
+    color: var(--kv-text-secondary);
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    padding: 0;
+    transition:
+      border-radius 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      box-shadow 180ms ease,
+      transform 120ms ease;
+  }
+
+  .kv-org-tile::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    pointer-events: none;
+    transition: border-color 160ms ease;
+  }
+
+  .kv-org-tile:hover {
+    border-radius: 11px;
+    background-color: var(--kv-rail-tile-hover);
+    border-color: var(--org-accent-border, var(--kv-border-strong));
+    color: var(--kv-text);
+  }
+
+  .kv-org-tile:active {
+    transform: scale(0.95);
+  }
+
+  .kv-org-tile-wrap.is-active .kv-org-tile {
+    border-radius: 10px;
+    background: linear-gradient(145deg, var(--org-accent-soft) 0%, var(--kv-rail-tile) 100%);
+    border-color: var(--org-accent);
+    color: var(--org-accent);
+    box-shadow:
+      0 0 0 1px var(--org-accent-soft),
+      0 4px 14px var(--org-accent-glow, rgba(16, 185, 129, 0.18));
+  }
+
+  .kv-org-tile-wrap.is-active .kv-org-tile::after {
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .kv-org-add-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    border: 1px dashed var(--kv-border-strong);
+    background: transparent;
+    color: var(--kv-text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition:
+      border-color 150ms ease,
+      color 150ms ease,
+      background-color 150ms ease,
+      border-radius 180ms ease;
+  }
+
+  .kv-org-add-btn:hover {
+    border-style: solid;
+    border-color: var(--kv-emerald);
+    color: var(--kv-emerald);
+    background-color: var(--kv-emerald-soft);
+    border-radius: 10px;
+  }
+
+  .kv-rail-brand-btn {
+    position: relative;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    border: 1px solid transparent;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: background-color 150ms ease, border-color 150ms ease, transform 130ms ease;
+  }
+
+  .kv-rail-brand-btn:hover,
+  .kv-rail-brand-btn[aria-expanded="true"] {
+    background-color: var(--kv-rail-tile);
+    border-color: var(--kv-border-strong);
+  }
+
+  .kv-rail-brand-btn:active {
+    transform: scale(0.96);
+  }
+
+  .kv-rail-icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--kv-text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  }
+
+  .kv-rail-icon-btn:hover {
+    background-color: var(--kv-rail-tile);
+    border-color: var(--kv-border);
+    color: var(--kv-text);
+  }
+
+  .kv-avatar-btn {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    border: 1px solid var(--kv-border-strong);
+    background: linear-gradient(145deg, #1b2436 0%, #101521 100%);
+    color: #e2e8f0;
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 11.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: border-color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
+  }
+
+  [data-theme="light"] .kv-avatar-btn {
+    background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%);
+    color: #f8fafc;
+    border-color: #334155;
+  }
+
+  .kv-avatar-btn:hover,
+  .kv-avatar-btn[aria-expanded="true"] {
+    border-color: var(--kv-emerald);
+    box-shadow: 0 0 0 2px var(--kv-emerald-soft);
+  }
+
+  .kv-project-sidebar {
+    width: 224px;
+    flex-shrink: 0;
+    background-color: var(--kv-surface);
+    border-right: 1px solid var(--kv-border);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    z-index: 40;
+    position: relative;
+  }
+
+  .kv-mobile-drawer-btn,
+  .kv-drawer-close-btn,
+  .kv-mobile-context-strip {
+    display: none;
+  }
+
+  .kv-drawer-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background-color: var(--kv-overlay);
+    z-index: 38;
+    backdrop-filter: blur(2px);
+  }
+
+  .kv-shell.kv-drawer-open .kv-drawer-backdrop {
+    display: block;
+  }
+
+  .kv-kill-label-short {
+    display: none;
+  }
+
+  /* <= 960px (Split-Screen / Tablet / Narrow Tauri):
+     Keep 56px Org Rail docked! Slide 224px Project Column as drawer beside it. */
+  @media (max-width: 960px) {
+    .kv-mobile-drawer-btn,
+    .kv-drawer-close-btn {
+      display: inline-flex;
+    }
+
+    .kv-project-sidebar {
+      position: fixed;
+      left: 56px;
+      top: 0;
+      bottom: 0;
+      width: 240px;
+      transform: translateX(calc(-100% - 64px));
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+      z-index: 42;
+    }
+
+    .kv-shell.kv-drawer-open .kv-project-sidebar {
+      transform: translateX(0);
+      box-shadow: 16px 0 42px rgba(0, 0, 0, 0.45);
+    }
+
+    .kv-shell.kv-is-desktop:not(.kv-kill-engaged) .kv-top-header {
+      padding-left: 36px;
+    }
+  }
+
+  /* <= 540px (Mobile):
+     Slide BOTH 56px Org Rail + 232px Project Column as a Discord-style dual-pane drawer. */
+  @media (max-width: 540px) {
+    .kv-org-rail {
+      position: fixed;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      transform: translateX(-100%);
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 46;
+    }
+
+    .kv-project-sidebar {
+      left: 56px;
+      width: 232px;
+      transform: translateX(-296px);
+    }
+
+    .kv-shell.kv-drawer-open .kv-org-rail {
+      transform: translateX(0);
+    }
+
+    .kv-shell.kv-drawer-open .kv-project-sidebar {
+      transform: translateX(0);
+      box-shadow: 16px 0 44px rgba(0, 0, 0, 0.55);
+    }
+
+    .kv-header-context-pill {
+      display: none !important;
+    }
+
+    .kv-mobile-context-strip {
+      display: flex;
+    }
+
+    .kv-kill-label-full {
+      display: none;
+    }
+
+    .kv-kill-label-short {
+      display: inline;
+    }
   }
 }
 

@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import type {
   LiveConnectionStatus,
   Organization,
@@ -9,19 +16,21 @@ import type {
 import {
   Activity,
   Bot,
-  Building2,
   Check,
   CheckSquare,
   ChevronDown,
   FolderGit2,
+  FolderPlus,
   GitBranch,
   KeyRound,
   LogOut,
   Menu,
   Moon,
+  Plus,
   Power,
   RefreshCw,
   ScrollText,
+  Search,
   Server,
   Settings,
   ShieldAlert,
@@ -54,6 +63,7 @@ interface AppShellProps {
   selectedOrgId: string;
   onSelectOrg: (orgId: string) => void;
   projects: Project[];
+  allProjects?: Project[];
   selectedProjectId: string;
   onSelectProject: (projectId: string) => void;
   selectedEnv: string;
@@ -64,6 +74,8 @@ interface AppShellProps {
   onToggleTheme: () => void;
   onToggleKillSwitch: (nextState: boolean) => Promise<void>;
   onLogout: () => Promise<void>;
+  onCreateOrganization?: () => void;
+  onCreateProject?: () => void;
   isDesktop?: boolean;
   desktopProfiles?: DesktopServerProfile[];
   activeDesktopProfile?: DesktopServerProfile | null;
@@ -92,6 +104,81 @@ const NAV_ITEMS: Array<{
   { id: 'settings', label: 'Settings & RBAC', icon: Settings, group: 'ops' },
 ];
 
+interface OrgAccent {
+  accent: string;
+  soft: string;
+  border: string;
+  glow: string;
+}
+
+const ORG_ACCENTS: OrgAccent[] = [
+  {
+    accent: '#10b981',
+    soft: 'rgba(16, 185, 129, 0.16)',
+    border: 'rgba(16, 185, 129, 0.44)',
+    glow: 'rgba(16, 185, 129, 0.34)',
+  },
+  {
+    accent: '#06b6d4',
+    soft: 'rgba(6, 182, 212, 0.16)',
+    border: 'rgba(6, 182, 212, 0.44)',
+    glow: 'rgba(6, 182, 212, 0.34)',
+  },
+  {
+    accent: '#f59e0b',
+    soft: 'rgba(245, 158, 11, 0.16)',
+    border: 'rgba(245, 158, 11, 0.44)',
+    glow: 'rgba(245, 158, 11, 0.32)',
+  },
+  {
+    accent: '#ec4899',
+    soft: 'rgba(236, 72, 153, 0.16)',
+    border: 'rgba(236, 72, 153, 0.44)',
+    glow: 'rgba(236, 72, 153, 0.32)',
+  },
+  {
+    accent: '#8b5cf6',
+    soft: 'rgba(139, 92, 246, 0.16)',
+    border: 'rgba(139, 92, 246, 0.44)',
+    glow: 'rgba(139, 92, 246, 0.32)',
+  },
+  {
+    accent: '#38bdf8',
+    soft: 'rgba(56, 189, 248, 0.16)',
+    border: 'rgba(56, 189, 248, 0.44)',
+    glow: 'rgba(56, 189, 248, 0.32)',
+  },
+];
+
+const MONOGRAM_STOP_WORDS = new Set(['of', 'the', 'and', 'for', 'in', 'at', 'by', 'to']);
+
+function getOrgMonogram(name: string): string {
+  const words = name
+    .trim()
+    .split(/[\s\-_/]+/)
+    .filter(Boolean);
+  if (words.length >= 2) {
+    const meaningful = words.filter((w) => !MONOGRAM_STOP_WORDS.has(w.toLowerCase()));
+    const pair = meaningful.length >= 2 ? meaningful : words;
+    return `${pair[0][0] ?? ''}${pair[1][0] ?? ''}`.toUpperCase();
+  }
+  const clean = (words[0] ?? 'KV').replace(/[^a-zA-Z0-9]/g, '');
+  return (clean.slice(0, 2) || 'KV').toUpperCase();
+}
+
+function getUserInitials(name: string, email: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0] ?? ''}${words[words.length - 1][0] ?? ''}`.toUpperCase();
+  }
+  const source = words[0] || email.split('@')[0] || 'KV';
+  return source.slice(0, 2).toUpperCase();
+}
+
+function getOrgAccent(index: number): OrgAccent {
+  return ORG_ACCENTS[index % ORG_ACCENTS.length];
+}
+
 function extractHostLabel(url: string): string {
   try {
     const parsed = new URL(url);
@@ -99,6 +186,49 @@ function extractHostLabel(url: string): string {
   } catch {
     return url.replace(/^https?:\/\//, '');
   }
+}
+
+function getEnvPalette(env: string): {
+  color: string;
+  soft: string;
+  border: string;
+  glow?: string;
+} {
+  const lower = env.toLowerCase();
+  if (lower === 'prod' || lower === 'production') {
+    return {
+      color: 'var(--kv-crimson)',
+      soft: 'var(--kv-crimson-soft)',
+      border: 'var(--kv-crimson-border)',
+      glow: '0 0 12px rgba(239, 68, 68, 0.14)',
+    };
+  }
+  if (lower === 'staging' || lower === 'stage') {
+    return {
+      color: 'var(--kv-amber)',
+      soft: 'var(--kv-amber-soft)',
+      border: 'var(--kv-amber-border)',
+    };
+  }
+  if (lower === 'dev' || lower === 'development') {
+    return {
+      color: 'var(--kv-cyan)',
+      soft: 'var(--kv-cyan-soft)',
+      border: 'var(--kv-cyan-border)',
+    };
+  }
+  return {
+    color: 'var(--kv-emerald)',
+    soft: 'var(--kv-emerald-soft)',
+    border: 'var(--kv-emerald-border)',
+  };
+}
+
+interface RailTooltipState {
+  title: string;
+  meta?: string;
+  kbd?: string;
+  top: number;
 }
 
 export function AppShell({
@@ -110,6 +240,7 @@ export function AppShell({
   selectedOrgId,
   onSelectOrg,
   projects,
+  allProjects,
   selectedProjectId,
   onSelectProject,
   selectedEnv,
@@ -120,6 +251,8 @@ export function AppShell({
   onToggleTheme,
   onToggleKillSwitch,
   onLogout,
+  onCreateOrganization,
+  onCreateProject,
   isDesktop = false,
   desktopProfiles = [],
   activeDesktopProfile = null,
@@ -131,43 +264,183 @@ export function AppShell({
   refreshing = false,
   children,
 }: AppShellProps) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [killConfirmOpen, setKillConfirmOpen] = useState(false);
   const [killBusy, setKillBusy] = useState(false);
-  const [serverMenuOpen, setServerMenuOpen] = useState(false);
-  const serverMenuRef = useRef<HTMLDivElement | null>(null);
+
+  // Popover state (mutually exclusive)
+  const [openMenu, setOpenMenu] = useState<'none' | 'server' | 'account' | 'project'>('none');
+  const [projectSearch, setProjectSearch] = useState('');
+  const [tooltip, setTooltip] = useState<RailTooltipState | null>(null);
+
+  const serverWrapRef = useRef<HTMLDivElement | null>(null);
+  const accountWrapRef = useRef<HTMLDivElement | null>(null);
+  const projectWrapRef = useRef<HTMLDivElement | null>(null);
+  const projectSearchRef = useRef<HTMLInputElement | null>(null);
+  const lastTrayTriggerRef = useRef(trayKillSwitchTrigger);
 
   const isKillOn = Boolean(system?.globalKillSwitch);
   const isAdmin = user.role === 'admin';
-  const currentProject = projects.find((p) => p.id === selectedProjectId) ?? projects[0];
-  const environments =
-    currentProject?.environments?.length ? currentProject.environments : ['dev', 'staging', 'prod'];
 
-  // Open kill switch confirmation dialog when triggered from macOS Menu Bar tray
+  const activeOrgIndex = Math.max(
+    0,
+    organizations.findIndex((o) => o.id === selectedOrgId),
+  );
+  const activeOrg = organizations[activeOrgIndex] ?? organizations[0] ?? null;
+  const activeOrgAccent = getOrgAccent(activeOrgIndex);
+
+  const activeProject = projects.find((p) => p.id === selectedProjectId) ?? projects[0] ?? null;
+  const environments = activeProject?.environments?.length
+    ? activeProject.environments
+    : ['dev', 'staging', 'prod'];
+
+  const activeNavMeta = NAV_ITEMS.find((i) => i.id === activeNav) ?? NAV_ITEMS[0];
+  const envPalette = getEnvPalette(selectedEnv);
+  const userInitials = getUserInitials(user.name, user.email);
+
+  const activeHostLabel = isDesktop
+    ? activeDesktopProfile
+      ? extractHostLabel(activeDesktopProfile.serverUrl)
+      : 'Not connected'
+    : typeof window !== 'undefined'
+      ? window.location.host
+      : 'keyveil';
+
+  const projectCountByOrg = useMemo(() => {
+    const counts = new Map<string, number>();
+    const source = allProjects ?? projects;
+    for (const p of source) {
+      counts.set(p.organizationId, (counts.get(p.organizationId) ?? 0) + 1);
+    }
+    return counts;
+  }, [allProjects, projects]);
+
+  const filteredProjects = useMemo(() => {
+    const q = projectSearch.trim().toLowerCase();
+    if (!q) return projects;
+    return projects.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.slug.toLowerCase().includes(q) ||
+        (p.description ?? '').toLowerCase().includes(q),
+    );
+  }, [projects, projectSearch]);
+
+  // Open Kill Switch confirmation modal when triggered from macOS Menu Bar tray
   useEffect(() => {
-    if (trayKillSwitchTrigger > 0 && isAdmin) {
-      setKillConfirmOpen(true);
+    if (trayKillSwitchTrigger !== lastTrayTriggerRef.current) {
+      lastTrayTriggerRef.current = trayKillSwitchTrigger;
+      if (isAdmin) {
+        setKillConfirmOpen(true);
+      }
     }
   }, [trayKillSwitchTrigger, isAdmin]);
 
-  // Close server switcher popover on outside click / Escape
+  // Auto-focus project search input when Project Picker opens with > 4 projects
   useEffect(() => {
-    if (!serverMenuOpen) return;
+    if (openMenu === 'project') {
+      setProjectSearch('');
+      if (projects.length > 4) {
+        window.setTimeout(() => projectSearchRef.current?.focus(), 20);
+      }
+    }
+  }, [openMenu, projects.length]);
+
+  // Close popovers & drawer on outside click or Escape
+  useEffect(() => {
+    if (openMenu === 'none' && !drawerOpen) return;
+
     const onPointerDown = (e: MouseEvent) => {
-      if (serverMenuRef.current && !serverMenuRef.current.contains(e.target as Node)) {
-        setServerMenuOpen(false);
+      const target = e.target as Node;
+      if (
+        openMenu === 'server' &&
+        serverWrapRef.current &&
+        !serverWrapRef.current.contains(target)
+      ) {
+        setOpenMenu('none');
+      } else if (
+        openMenu === 'account' &&
+        accountWrapRef.current &&
+        !accountWrapRef.current.contains(target)
+      ) {
+        setOpenMenu('none');
+      } else if (
+        openMenu === 'project' &&
+        projectWrapRef.current &&
+        !projectWrapRef.current.contains(target)
+      ) {
+        setOpenMenu('none');
       }
     };
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setServerMenuOpen(false);
+      if (e.key === 'Escape') {
+        if (openMenu !== 'none') {
+          setOpenMenu('none');
+        } else if (drawerOpen) {
+          setDrawerOpen(false);
+        }
+      }
     };
+
     window.addEventListener('mousedown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [serverMenuOpen]);
+  }, [openMenu, drawerOpen]);
+
+  // Alt+1..Alt+9 instant Organization switching
+  useEffect(() => {
+    if (organizations.length <= 1) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const digit = Number(e.key);
+      if (digit >= 1 && digit <= 9) {
+        const org = organizations[digit - 1];
+        if (org && org.id !== selectedOrgId) {
+          e.preventDefault();
+          onSelectOrg(org.id);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [organizations, selectedOrgId, onSelectOrg]);
+
+  const showRailTooltip = (
+    el: HTMLElement,
+    title: string,
+    meta?: string,
+    kbd?: string,
+  ) => {
+    if (openMenu !== 'none') return;
+    const rect = el.getBoundingClientRect();
+    setTooltip({
+      title,
+      meta,
+      kbd,
+      top: rect.top + rect.height / 2,
+    });
+  };
+
+  const hideRailTooltip = () => setTooltip(null);
+
+  const toggleMenu = (menu: 'server' | 'account' | 'project') => {
+    setTooltip(null);
+    setOpenMenu((prev) => (prev === menu ? 'none' : menu));
+  };
 
   const handleConfirmKill = async () => {
     setKillBusy(true);
@@ -179,12 +452,21 @@ export function AppShell({
     }
   };
 
+  const handleContextPillClick = () => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 960) {
+      setDrawerOpen(true);
+      window.setTimeout(() => setOpenMenu('project'), 60);
+    } else {
+      toggleMenu('project');
+    }
+  };
+
   const renderNavGroup = (group: 'core' | 'governance' | 'ops', title: string) => {
     const items = NAV_ITEMS.filter((i) => i.group === group);
     return (
-      <div className="mb-5">
+      <div>
         <div
-          className="px-3 mb-1.5 text-[10px] font-mono font-semibold uppercase tracking-[0.14em]"
+          className="px-2.5 pb-1 text-[9.5px] font-mono font-semibold uppercase tracking-[0.14em]"
           style={{ color: 'var(--kv-text-muted)' }}
         >
           {title}
@@ -206,25 +488,31 @@ export function AppShell({
                 type="button"
                 onClick={() => {
                   onSelectNav(item.id);
-                  setMobileMenuOpen(false);
+                  setDrawerOpen(false);
+                  setOpenMenu('none');
                 }}
-                className="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-[13.5px] font-medium transition-all text-left"
+                className="w-full flex items-center justify-between gap-2 px-2.5 py-[7px] rounded-lg text-[13px] transition-all text-left"
                 style={{
                   backgroundColor: active ? 'var(--kv-emerald-soft)' : 'transparent',
                   color: active ? 'var(--kv-emerald)' : 'var(--kv-text-secondary)',
-                  border: active ? '1px solid var(--kv-emerald-border)' : '1px solid transparent',
+                  fontWeight: active ? 600 : 500,
+                  border: active
+                    ? '1px solid var(--kv-emerald-border)'
+                    : '1px solid transparent',
                 }}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
-                  <Icon className="h-4 w-4 shrink-0" />
+                  <Icon className="h-[15px] w-[15px] shrink-0" />
                   <span className="truncate">{item.label}</span>
                 </span>
                 {badge && (
                   <span
-                    className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold kv-tabular leading-none"
+                    className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold kv-tabular leading-none shrink-0"
                     style={{
                       backgroundColor:
-                        badge.tone === 'amber' ? 'var(--kv-amber-soft)' : 'var(--kv-crimson-soft)',
+                        badge.tone === 'amber'
+                          ? 'var(--kv-amber-soft)'
+                          : 'var(--kv-crimson-soft)',
                       border: `1px solid ${
                         badge.tone === 'amber'
                           ? 'var(--kv-amber-border)'
@@ -245,233 +533,26 @@ export function AppShell({
     );
   };
 
-  const sidebarContent = (
-    <div className="flex flex-col h-full min-h-0">
-      {/* macOS Overlay titlebar clearance + drag region */}
-      {isDesktop && !isKillOn && (
-        <div data-tauri-drag-region className="pt-8 shrink-0 select-none" />
-      )}
-
-      <div
-        data-tauri-drag-region={isDesktop ? '' : undefined}
-        className="h-14 px-4 flex items-center justify-between border-b shrink-0"
-        style={{ borderColor: 'var(--kv-border)' }}
-      >
-        <button
-          type="button"
-          onClick={() => onSelectNav('overview')}
-          className="flex items-center gap-2.5 text-left"
-        >
-          <KeyveilLogo size={28} />
-          <div>
-            <div
-              className="text-sm font-bold tracking-tight leading-none flex items-center gap-1.5"
-              style={{ color: 'var(--kv-text)' }}
-            >
-              KEYVEIL
-              <span
-                className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded"
-                style={{
-                  backgroundColor: 'var(--kv-surface-raised)',
-                  border: '1px solid var(--kv-border-strong)',
-                  color: 'var(--kv-cyan)',
-                }}
-              >
-                v{system?.version ?? '1.0'}
-              </span>
-            </div>
-            <div
-              className="text-[10px] font-mono tracking-wider uppercase mt-0.5"
-              style={{ color: 'var(--kv-text-muted)' }}
-            >
-              {isDesktop ? 'Desktop Console' : 'Zero-Exposure Vault'}
-            </div>
-          </div>
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden p-1.5 rounded-lg"
-          style={{ color: 'var(--kv-text-muted)' }}
-          aria-label="Close navigation"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
-      {/* Desktop Multi-Server Switcher (custom single-chevron popover) */}
-      {isDesktop && activeDesktopProfile && (
-        <div
-          ref={serverMenuRef}
-          className="px-3 pt-3 pb-2 border-b relative shrink-0"
-          style={{ borderColor: 'var(--kv-border)' }}
-        >
-          <button
-            type="button"
-            onClick={() => setServerMenuOpen((open) => !open)}
-            className="w-full rounded-xl px-2.5 py-2 border flex items-center justify-between gap-2 text-left transition-colors"
-            style={{
-              backgroundColor: 'var(--kv-inset)',
-              borderColor: serverMenuOpen ? 'var(--kv-emerald)' : 'var(--kv-border-strong)',
-            }}
-            aria-expanded={serverMenuOpen}
-            aria-haspopup="menu"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <span
-                className="h-2 w-2 rounded-full shrink-0"
-                style={{ backgroundColor: 'var(--kv-emerald)' }}
-              />
-              <div className="min-w-0">
-                <div
-                  className="text-xs font-semibold truncate leading-tight"
-                  style={{ color: 'var(--kv-text)' }}
-                >
-                  {activeDesktopProfile.name}
-                </div>
-                <div
-                  className="text-[10px] font-mono truncate mt-0.5"
-                  style={{ color: 'var(--kv-text-muted)' }}
-                >
-                  {extractHostLabel(activeDesktopProfile.serverUrl)}
-                </div>
-              </div>
-            </div>
-            <ChevronDown
-              className={`h-3.5 w-3.5 shrink-0 transition-transform ${
-                serverMenuOpen ? 'rotate-180' : ''
-              }`}
-              style={{ color: 'var(--kv-text-muted)' }}
-            />
-          </button>
-
-          {serverMenuOpen && (
-            <div
-              role="menu"
-              className="kv-modal-in absolute left-3 right-3 top-full mt-1.5 z-50 rounded-xl border p-1.5 space-y-0.5"
-              style={{
-                backgroundColor: 'var(--kv-surface)',
-                borderColor: 'var(--kv-border-strong)',
-                boxShadow: 'var(--kv-shadow)',
-              }}
-            >
-              <div
-                className="px-2 py-1 text-[10px] font-mono uppercase tracking-wider"
-                style={{ color: 'var(--kv-text-muted)' }}
-              >
-                Connected Nodes
-              </div>
-              <div className="max-h-48 overflow-y-auto space-y-0.5">
-                {desktopProfiles.map((prof) => {
-                  const isCurrent = prof.id === activeDesktopProfile.id;
-                  return (
-                    <button
-                      key={prof.id}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setServerMenuOpen(false);
-                        if (!isCurrent) onSwitchDesktopProfile?.(prof);
-                      }}
-                      className="w-full px-2 py-1.5 rounded-lg flex items-center justify-between gap-2 text-left transition-colors"
-                      style={{
-                        backgroundColor: isCurrent ? 'var(--kv-emerald-soft)' : 'transparent',
-                        color: isCurrent ? 'var(--kv-emerald)' : 'var(--kv-text)',
-                      }}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium truncate">{prof.name}</div>
-                        <div
-                          className="text-[10px] font-mono truncate"
-                          style={{ color: 'var(--kv-text-muted)' }}
-                        >
-                          {extractHostLabel(prof.serverUrl)}
-                        </div>
-                      </div>
-                      {isCurrent && <Check className="h-3.5 w-3.5 shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="my-1 border-t" style={{ borderColor: 'var(--kv-border)' }} />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setServerMenuOpen(false);
-                  onOpenDesktopConnections?.();
-                }}
-                className="w-full px-2 py-1.5 rounded-lg flex items-center gap-2 text-xs font-medium transition-colors"
-                style={{ color: 'var(--kv-cyan)' }}
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
-                Manage Servers…
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      <nav className="flex-1 min-h-0 overflow-y-auto px-3 py-4">
-        {renderNavGroup('core', 'Vault & Data Plane')}
-        {renderNavGroup('governance', 'Governance & Audit')}
-        {renderNavGroup('ops', 'Migration & Console')}
-      </nav>
-
-      <div
-        className="p-3 border-t shrink-0"
-        style={{ borderColor: 'var(--kv-border)', backgroundColor: 'var(--kv-canvas-subtle)' }}
-      >
-        <div
-          className="rounded-lg p-2.5 text-xs"
-          style={{
-            backgroundColor: isKillOn ? 'var(--kv-crimson-soft)' : 'var(--kv-surface)',
-            border: `1px solid ${isKillOn ? 'var(--kv-crimson-border)' : 'var(--kv-border)'}`,
-          }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--kv-text-muted)' }}>
-              Proxy Status
-            </span>
-            <span className="flex items-center gap-1.5 text-[11px] font-mono font-semibold">
-              <span
-                className={`h-2 w-2 rounded-full ${isKillOn ? '' : 'animate-pulse'}`}
-                style={{ backgroundColor: isKillOn ? 'var(--kv-crimson)' : 'var(--kv-emerald)' }}
-              />
-              <span style={{ color: isKillOn ? 'var(--kv-crimson)' : 'var(--kv-emerald)' }}>
-                {isKillOn ? 'HALTED' : 'ARMED'}
-              </span>
-            </span>
-          </div>
-          <div
-            className="mt-1.5 flex items-center justify-between text-[11px] font-mono"
-            style={{ color: 'var(--kv-text-secondary)' }}
-          >
-            <span>KEK Ring</span>
-            <span style={{ color: 'var(--kv-cyan)' }}>
-              {system?.activeMasterKeyVersion ?? 'v1'} ({system?.masterKeyVersions?.length ?? 1})
-            </span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-
   return (
-    <div className="h-screen overflow-hidden flex flex-col kv-canvas-bg">
+    <div
+      className={`kv-shell h-screen w-screen overflow-hidden flex flex-col kv-canvas-bg ${
+        drawerOpen ? 'kv-drawer-open' : ''
+      } ${isDesktop ? 'kv-is-desktop' : ''} ${isKillOn ? 'kv-kill-engaged' : ''}`}
+    >
+      {/* Emergency Global Kill Switch Banner */}
       {isKillOn && (
         <div
           data-tauri-drag-region={isDesktop ? '' : undefined}
-          className={`kv-killswitch-stripes shrink-0 text-white py-2.5 flex items-center justify-between gap-3 flex-wrap shadow-lg z-40 ${
-            isDesktop ? 'pl-20 pr-4 pt-2.5' : 'px-4'
+          className={`kv-killswitch-stripes text-white py-2.5 flex items-center justify-between gap-3 flex-wrap shadow-lg z-50 shrink-0 ${
+            isDesktop ? 'pl-22 pr-4' : 'px-4'
           }`}
         >
           <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold tracking-tight">
             <ShieldAlert className="h-4 w-4 shrink-0" />
             <span>
-              EMERGENCY KILL SWITCH ENGAGED — All Keyveil data-plane proxy traffic (
-              <code className="font-mono bg-black/25 px-1 py-0.5 rounded">/r/*</code> &amp;{' '}
-              <code className="font-mono bg-black/25 px-1 py-0.5 rounded">/v1/proxy</code>) is
+              EMERGENCY KILL SWITCH ENGAGED — All Keyveil proxy traffic (
+              <code className="font-mono bg-black/25 px-1.5 py-0.5 rounded">/r/*</code> &amp;{' '}
+              <code className="font-mono bg-black/25 px-1.5 py-0.5 rounded">/v1/proxy</code>) is
               blocked with 503.
             </span>
           </div>
@@ -479,7 +560,7 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setKillConfirmOpen(true)}
-              className="px-3 py-1 rounded-md text-xs font-semibold bg-white text-red-700 hover:bg-red-50 transition-colors"
+              className="px-3 py-1 rounded-md text-xs font-semibold bg-white text-red-700 hover:bg-red-50 transition-colors shrink-0"
             >
               Disengage Kill Switch
             </button>
@@ -487,254 +568,989 @@ export function AppShell({
         </div>
       )}
 
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* Desktop Sidebar */}
-        <aside
-          className="hidden lg:flex lg:flex-col w-64 shrink-0 border-r h-full overflow-hidden"
-          style={{
-            backgroundColor: 'var(--kv-surface)',
-            borderColor: 'var(--kv-border)',
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+        {/* Tablet & Mobile Drawer Backdrop */}
+        <div
+          className="kv-drawer-backdrop"
+          onClick={() => {
+            setDrawerOpen(false);
+            setOpenMenu('none');
           }}
-        >
-          {sidebarContent}
+        />
+
+        {/* =================================================================
+            1. Far-Left Slim Organization Rail (56px)
+           ================================================================= */}
+        <aside className="kv-org-rail" aria-label="Organizations and system">
+          {/* macOS Overlay traffic lights clearance strip */}
+          {isDesktop && !isKillOn && (
+            <div data-tauri-drag-region className="h-7 w-full shrink-0 select-none" />
+          )}
+
+          {/* Brand Shield + Server Status Popover */}
+          <div ref={serverWrapRef} className="relative flex flex-col items-center shrink-0">
+            <button
+              type="button"
+              className="kv-rail-brand-btn"
+              onClick={() => toggleMenu('server')}
+              onMouseEnter={(e) =>
+                showRailTooltip(
+                  e.currentTarget,
+                  isDesktop && activeDesktopProfile
+                    ? activeDesktopProfile.name
+                    : 'Keyveil Vault',
+                  `${activeHostLabel} · v${system?.version ?? '1.0'}`,
+                )
+              }
+              onMouseLeave={hideRailTooltip}
+              aria-expanded={openMenu === 'server'}
+              aria-haspopup="menu"
+              aria-label={`Keyveil Server (${activeHostLabel})`}
+            >
+              <KeyveilLogo size={28} />
+              <span
+                className="absolute right-0.5 bottom-0.5 h-2.5 w-2.5 rounded-full"
+                style={{
+                  backgroundColor: isKillOn ? 'var(--kv-crimson)' : 'var(--kv-emerald)',
+                  border: '2px solid var(--kv-rail-bg)',
+                  boxShadow: isKillOn
+                    ? '0 0 8px rgba(239, 68, 68, 0.8)'
+                    : '0 0 8px rgba(16, 185, 129, 0.7)',
+                }}
+              />
+            </button>
+
+            {openMenu === 'server' && (
+              <div
+                role="menu"
+                className="kv-modal-in fixed left-[64px] z-[95] w-[268px] rounded-xl border overflow-hidden"
+                style={{
+                  top: isDesktop && !isKillOn ? '42px' : isKillOn ? '54px' : '10px',
+                  backgroundColor: 'var(--kv-surface)',
+                  borderColor: 'var(--kv-border-strong)',
+                  boxShadow: 'var(--kv-popover-shadow)',
+                }}
+              >
+                <div
+                  className="px-3.5 py-2.5 border-b flex items-center justify-between gap-2"
+                  style={{
+                    borderColor: 'var(--kv-border)',
+                    backgroundColor: 'var(--kv-canvas-subtle)',
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div
+                      className="text-xs font-bold tracking-tight flex items-center gap-1.5"
+                      style={{ color: 'var(--kv-text)' }}
+                    >
+                      KEYVEIL
+                      <span
+                        className="text-[9.5px] font-mono font-semibold px-1.5 py-0.5 rounded"
+                        style={{
+                          backgroundColor: 'var(--kv-surface-raised)',
+                          border: '1px solid var(--kv-border-strong)',
+                          color: 'var(--kv-cyan)',
+                        }}
+                      >
+                        v{system?.version ?? '1.0'}
+                      </span>
+                    </div>
+                    <div
+                      className="text-[10.5px] font-mono truncate mt-0.5"
+                      style={{ color: 'var(--kv-text-muted)' }}
+                    >
+                      {activeHostLabel}
+                    </div>
+                  </div>
+                  <span
+                    className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full shrink-0"
+                    style={{
+                      backgroundColor: isKillOn
+                        ? 'var(--kv-crimson-soft)'
+                        : 'var(--kv-emerald-soft)',
+                      border: `1px solid ${
+                        isKillOn ? 'var(--kv-crimson-border)' : 'var(--kv-emerald-border)'
+                      }`,
+                      color: isKillOn ? 'var(--kv-crimson)' : 'var(--kv-emerald)',
+                    }}
+                  >
+                    {isKillOn ? 'HALTED' : 'ARMED'}
+                  </span>
+                </div>
+
+                {isDesktop && desktopProfiles.length > 0 ? (
+                  <div className="p-1.5 space-y-0.5">
+                    <div
+                      className="px-2 py-1 text-[9.5px] font-mono font-semibold uppercase tracking-[0.12em]"
+                      style={{ color: 'var(--kv-text-muted)' }}
+                    >
+                      Connected Keyveil Servers
+                    </div>
+                    {desktopProfiles.map((prof) => {
+                      const isActive = prof.id === activeDesktopProfile?.id;
+                      return (
+                        <button
+                          key={prof.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setOpenMenu('none');
+                            if (!isActive) onSwitchDesktopProfile?.(prof);
+                          }}
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left transition-colors"
+                          style={{
+                            backgroundColor: isActive
+                              ? 'var(--kv-emerald-soft)'
+                              : 'transparent',
+                            color: isActive ? 'var(--kv-emerald)' : 'var(--kv-text)',
+                          }}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold truncate">{prof.name}</div>
+                            <div
+                              className="text-[10px] font-mono truncate"
+                              style={{ color: 'var(--kv-text-muted)' }}
+                            >
+                              {extractHostLabel(prof.serverUrl)}
+                            </div>
+                          </div>
+                          {isActive && <Check className="h-3.5 w-3.5 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                    <div
+                      className="my-1 border-t"
+                      style={{ borderColor: 'var(--kv-border)' }}
+                    />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenMenu('none');
+                        setDrawerOpen(false);
+                        onOpenDesktopConnections?.();
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors"
+                      style={{ color: 'var(--kv-cyan)' }}
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+                      <span>Manage Connections…</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="p-3 space-y-2 text-[11.5px]">
+                    <div className="flex items-center justify-between">
+                      <span style={{ color: 'var(--kv-text-secondary)' }}>Control Plane</span>
+                      <span className="font-mono" style={{ color: 'var(--kv-text)' }}>
+                        {activeHostLabel}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span style={{ color: 'var(--kv-text-secondary)' }}>KEK Ring</span>
+                      <span className="font-mono" style={{ color: 'var(--kv-cyan)' }}>
+                        {system?.activeMasterKeyVersion ?? 'v1'} (
+                        {system?.masterKeyVersions.length ?? 1})
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span style={{ color: 'var(--kv-text-secondary)' }}>Live Stream</span>
+                      <span
+                        className="font-mono uppercase"
+                        style={{
+                          color:
+                            liveStatus === 'live'
+                              ? 'var(--kv-emerald)'
+                              : liveStatus === 'reconnecting'
+                                ? 'var(--kv-amber)'
+                                : 'var(--kv-text-muted)',
+                        }}
+                      >
+                        {liveStatus}
+                      </span>
+                    </div>
+                    <div
+                      className="pt-2 border-t"
+                      style={{ borderColor: 'var(--kv-border)' }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenu('none');
+                          onSelectNav('overview');
+                        }}
+                        className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium transition-colors hover:bg-white/5"
+                        style={{ color: 'var(--kv-emerald)' }}
+                      >
+                        <Activity className="h-3.5 w-3.5" />
+                        <span>Go to Overview</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Rail Divider */}
+          <div
+            className="w-6 h-px my-2.5 shrink-0"
+            style={{ backgroundColor: 'var(--kv-border)' }}
+          />
+
+          {/* 1-Click Organization Tiles */}
+          <div className="kv-org-rail-list flex-1 min-h-0 w-full overflow-y-auto flex flex-col items-center gap-2 py-0.5">
+            {organizations.map((org, idx) => {
+              const active = org.id === (activeOrg?.id ?? selectedOrgId);
+              const palette = getOrgAccent(idx);
+              const projCount = projectCountByOrg.get(org.id) ?? 0;
+              const tileStyle = {
+                '--org-accent': palette.accent,
+                '--org-accent-soft': palette.soft,
+                '--org-accent-border': palette.border,
+                '--org-accent-glow': palette.glow,
+              } as CSSProperties;
+
+              return (
+                <div
+                  key={org.id}
+                  className={`kv-org-tile-wrap ${active ? 'is-active' : ''}`}
+                  style={tileStyle}
+                >
+                  <span className="kv-org-pill-bar" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className="kv-org-tile"
+                    onClick={() => {
+                      hideRailTooltip();
+                      setOpenMenu('none');
+                      onSelectOrg(org.id);
+                    }}
+                    onMouseEnter={(e) =>
+                      showRailTooltip(
+                        e.currentTarget,
+                        org.name,
+                        `${projCount} ${projCount === 1 ? 'project' : 'projects'} · ${org.slug}`,
+                        idx < 9 ? `⌥${idx + 1}` : undefined,
+                      )
+                    }
+                    onMouseLeave={hideRailTooltip}
+                    onFocus={(e) =>
+                      showRailTooltip(
+                        e.currentTarget,
+                        org.name,
+                        `${projCount} ${projCount === 1 ? 'project' : 'projects'} · ${org.slug}`,
+                        idx < 9 ? `⌥${idx + 1}` : undefined,
+                      )
+                    }
+                    onBlur={hideRailTooltip}
+                    aria-label={`Switch organization to ${org.name}`}
+                    aria-pressed={active}
+                  >
+                    {getOrgMonogram(org.name)}
+                  </button>
+                </div>
+              );
+            })}
+
+            {/* Add Organization (+) */}
+            {isAdmin && onCreateOrganization && (
+              <button
+                type="button"
+                className="kv-org-add-btn mt-0.5 shrink-0"
+                onClick={() => {
+                  hideRailTooltip();
+                  setOpenMenu('none');
+                  onCreateOrganization();
+                }}
+                onMouseEnter={(e) =>
+                  showRailTooltip(e.currentTarget, 'New Organization', 'Create tenant namespace')
+                }
+                onMouseLeave={hideRailTooltip}
+                aria-label="Create new organization"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Rail Bottom: Theme Toggle + Account Avatar */}
+          <div className="flex flex-col items-center gap-2 pt-2 shrink-0">
+            <div
+              className="w-6 h-px mb-0.5 shrink-0"
+              style={{ backgroundColor: 'var(--kv-border)' }}
+            />
+            <button
+              type="button"
+              className="kv-rail-icon-btn"
+              onClick={onToggleTheme}
+              onMouseEnter={(e) =>
+                showRailTooltip(
+                  e.currentTarget,
+                  theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Obsidian Dark',
+                )
+              }
+              onMouseLeave={hideRailTooltip}
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
+            </button>
+
+            <div ref={accountWrapRef} className="relative">
+              <button
+                type="button"
+                className="kv-avatar-btn"
+                onClick={() => toggleMenu('account')}
+                onMouseEnter={(e) =>
+                  showRailTooltip(
+                    e.currentTarget,
+                    user.name,
+                    `${user.role.toUpperCase()} · ${user.email}`,
+                  )
+                }
+                onMouseLeave={hideRailTooltip}
+                aria-expanded={openMenu === 'account'}
+                aria-haspopup="menu"
+                aria-label={`Account menu for ${user.name}`}
+              >
+                {userInitials}
+                <span
+                  className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full"
+                  style={{
+                    backgroundColor: 'var(--kv-emerald)',
+                    border: '2px solid var(--kv-rail-bg)',
+                  }}
+                />
+              </button>
+
+              {openMenu === 'account' && (
+                <div
+                  role="menu"
+                  className="kv-modal-in fixed left-[64px] bottom-[10px] z-[95] w-[264px] rounded-xl border overflow-hidden"
+                  style={{
+                    backgroundColor: 'var(--kv-surface)',
+                    borderColor: 'var(--kv-border-strong)',
+                    boxShadow: 'var(--kv-popover-shadow)',
+                  }}
+                >
+                  <div
+                    className="px-3.5 py-3 border-b flex items-center justify-between gap-2"
+                    style={{
+                      borderColor: 'var(--kv-border)',
+                      backgroundColor: 'var(--kv-canvas-subtle)',
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <div
+                        className="text-xs font-semibold truncate"
+                        style={{ color: 'var(--kv-text)' }}
+                      >
+                        {user.name}
+                      </div>
+                      <div
+                        className="text-[10.5px] font-mono truncate mt-0.5"
+                        style={{ color: 'var(--kv-text-muted)' }}
+                      >
+                        {user.email}
+                      </div>
+                    </div>
+                    <RoleBadge role={user.role} />
+                  </div>
+
+                  <div className="p-1.5 space-y-0.5">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenMenu('none');
+                        setDrawerOpen(false);
+                        onSelectNav('settings');
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-colors hover:bg-white/5"
+                      style={{ color: 'var(--kv-text)' }}
+                    >
+                      <Settings className="h-3.5 w-3.5" style={{ color: 'var(--kv-text-muted)' }} />
+                      <span>Settings &amp; RBAC</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onToggleTheme();
+                        setOpenMenu('none');
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-colors hover:bg-white/5"
+                      style={{ color: 'var(--kv-text)' }}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        {theme === 'dark' ? (
+                          <Sun className="h-3.5 w-3.5" style={{ color: 'var(--kv-text-muted)' }} />
+                        ) : (
+                          <Moon className="h-3.5 w-3.5" style={{ color: 'var(--kv-text-muted)' }} />
+                        )}
+                        <span>{theme === 'dark' ? 'Light Theme' : 'Obsidian Dark'}</span>
+                      </span>
+                      <span
+                        className="text-[10px] font-mono uppercase"
+                        style={{ color: 'var(--kv-text-muted)' }}
+                      >
+                        {theme}
+                      </span>
+                    </button>
+
+                    {isDesktop && onOpenDesktopConnections && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOpenMenu('none');
+                          setDrawerOpen(false);
+                          onOpenDesktopConnections();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-colors hover:bg-white/5"
+                        style={{ color: 'var(--kv-cyan)' }}
+                      >
+                        <Server className="h-3.5 w-3.5" />
+                        <span>Server Connections</span>
+                      </button>
+                    )}
+
+                    <div
+                      className="my-1 border-t"
+                      style={{ borderColor: 'var(--kv-border)' }}
+                    />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenMenu('none');
+                        setDrawerOpen(false);
+                        void onLogout();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-colors"
+                      style={{ color: 'var(--kv-crimson)' }}
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      <span>{isDesktop ? 'Disconnect Server' : 'Sign Out'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </aside>
 
-        {/* Mobile Drawer Sidebar */}
-        {mobileMenuOpen && (
+        {/* Floating Rail Tooltip (never clipped by overflow) */}
+        {tooltip && openMenu === 'none' && (
           <div
-            className="fixed inset-0 z-50 lg:hidden flex"
-            style={{ backgroundColor: 'var(--kv-overlay)' }}
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setMobileMenuOpen(false);
+            role="tooltip"
+            className="fixed left-[64px] z-[120] pointer-events-none rounded-lg border px-2.5 py-1.5 whitespace-nowrap"
+            style={{
+              top: `${tooltip.top}px`,
+              transform: 'translateY(-50%)',
+              backgroundColor: 'var(--kv-surface-raised)',
+              borderColor: 'var(--kv-border-strong)',
+              boxShadow: 'var(--kv-popover-shadow)',
             }}
           >
-            <aside
-              className="w-68 max-w-[85vw] h-full border-r overflow-hidden"
-              style={{
-                backgroundColor: 'var(--kv-surface)',
-                borderColor: 'var(--kv-border-strong)',
-              }}
+            <div
+              className="text-xs font-semibold flex items-center gap-1.5"
+              style={{ color: 'var(--kv-text)' }}
             >
-              {sidebarContent}
-            </aside>
+              <span>{tooltip.title}</span>
+              {tooltip.kbd && (
+                <span
+                  className="text-[9.5px] font-mono px-1 py-0.5 rounded border"
+                  style={{
+                    backgroundColor: 'var(--kv-inset)',
+                    borderColor: 'var(--kv-border)',
+                    color: 'var(--kv-text-muted)',
+                  }}
+                >
+                  {tooltip.kbd}
+                </span>
+              )}
+            </div>
+            {tooltip.meta && (
+              <div
+                className="text-[10.5px] font-mono mt-0.5"
+                style={{ color: 'var(--kv-text-muted)' }}
+              >
+                {tooltip.meta}
+              </div>
+            )}
           </div>
         )}
 
-        {/* Main Column */}
-        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto">
-          {/* Topbar */}
+        {/* =================================================================
+            2. Inner Project & Navigation Column (224px)
+           ================================================================= */}
+        <aside className="kv-project-sidebar" aria-label="Project navigation">
+          {/* macOS Overlay traffic lights clearance strip */}
+          {isDesktop && !isKillOn && (
+            <div data-tauri-drag-region className="h-9 w-full shrink-0 select-none" />
+          )}
+
+          {/* Active Organization Heading + Project Picker + Embedded Environment Bar */}
+          <div
+            className="px-3 pt-3 pb-3 border-b flex flex-col gap-2.5 shrink-0"
+            style={{ borderColor: 'var(--kv-border)' }}
+          >
+            {/* Active Org Title Row */}
+            <div className="flex items-center justify-between gap-2 min-h-[22px]">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className="h-2 w-2 rounded-[3px] shrink-0"
+                  style={{
+                    backgroundColor: activeOrgAccent.accent,
+                    boxShadow: `0 0 8px ${activeOrgAccent.glow}`,
+                  }}
+                />
+                <span
+                  className="text-[13.5px] font-bold tracking-tight truncate"
+                  style={{ color: 'var(--kv-text)' }}
+                  title={activeOrg?.name ?? 'Organization'}
+                >
+                  {activeOrg?.name ?? 'Organization'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="kv-drawer-close-btn h-6 w-6 rounded-md border items-center justify-center shrink-0"
+                style={{
+                  borderColor: 'var(--kv-border)',
+                  backgroundColor: 'var(--kv-inset)',
+                  color: 'var(--kv-text-muted)',
+                }}
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Close navigation drawer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {/* Custom Project Picker */}
+            <div ref={projectWrapRef} className="relative">
+              <button
+                type="button"
+                onClick={() => toggleMenu('project')}
+                aria-expanded={openMenu === 'project'}
+                aria-haspopup="listbox"
+                aria-label="Select active project"
+                className="w-full rounded-[9px] px-2.5 py-[7px] border flex items-center justify-between gap-2 text-left transition-all"
+                style={{
+                  backgroundColor: 'var(--kv-inset)',
+                  borderColor:
+                    openMenu === 'project' ? 'var(--kv-emerald)' : 'var(--kv-border-strong)',
+                  boxShadow:
+                    openMenu === 'project' ? '0 0 0 2px var(--kv-emerald-soft)' : undefined,
+                }}
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <span
+                    className="h-2 w-2 rounded-full shrink-0"
+                    style={{
+                      backgroundColor: activeProject
+                        ? 'var(--kv-emerald)'
+                        : 'var(--kv-text-muted)',
+                      boxShadow: activeProject
+                        ? '0 0 6px rgba(16, 185, 129, 0.5)'
+                        : undefined,
+                    }}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className="text-[12.5px] font-semibold truncate leading-tight"
+                      style={{ color: 'var(--kv-text)' }}
+                    >
+                      {activeProject?.name ?? 'No projects yet'}
+                    </div>
+                    <div
+                      className="text-[10px] font-mono truncate mt-0.5"
+                      style={{ color: 'var(--kv-text-muted)' }}
+                    >
+                      {activeProject
+                        ? `${activeProject.slug} · ${environments.length} envs`
+                        : 'Create a project'}
+                    </div>
+                  </div>
+                </div>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                    openMenu === 'project' ? 'rotate-180' : ''
+                  }`}
+                  style={{
+                    color:
+                      openMenu === 'project' ? 'var(--kv-emerald)' : 'var(--kv-text-muted)',
+                  }}
+                />
+              </button>
+
+              {openMenu === 'project' && (
+                <div
+                  role="listbox"
+                  aria-label={`Projects in ${activeOrg?.name ?? 'Organization'}`}
+                  className="kv-modal-in absolute left-0 right-0 sm:-right-4 top-full mt-1.5 z-[80] rounded-xl border overflow-hidden"
+                  style={{
+                    backgroundColor: 'var(--kv-surface)',
+                    borderColor: 'var(--kv-border-strong)',
+                    boxShadow: 'var(--kv-popover-shadow)',
+                  }}
+                >
+                  {projects.length > 4 && (
+                    <div
+                      className="p-2 border-b relative"
+                      style={{
+                        borderColor: 'var(--kv-border)',
+                        backgroundColor: 'var(--kv-canvas-subtle)',
+                      }}
+                    >
+                      <Search
+                        className="h-3.5 w-3.5 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                        style={{ color: 'var(--kv-text-muted)' }}
+                      />
+                      <input
+                        ref={projectSearchRef}
+                        type="text"
+                        value={projectSearch}
+                        onChange={(e) => setProjectSearch(e.target.value)}
+                        placeholder="Filter projects…"
+                        className="w-full rounded-lg border pl-7 pr-2.5 py-1 text-xs focus:outline-none"
+                        style={{
+                          backgroundColor: 'var(--kv-inset)',
+                          borderColor: 'var(--kv-border)',
+                          color: 'var(--kv-text)',
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  <div
+                    className="px-2.5 pt-2 pb-1 text-[9.5px] font-mono font-semibold uppercase tracking-[0.12em] flex items-center justify-between"
+                    style={{ color: 'var(--kv-text-muted)' }}
+                  >
+                    <span>Projects</span>
+                    <span>{filteredProjects.length}</span>
+                  </div>
+
+                  <div className="max-h-[232px] overflow-y-auto px-1.5 pb-1.5 space-y-0.5">
+                    {filteredProjects.length === 0 ? (
+                      <div
+                        className="px-2.5 py-4 text-center text-xs"
+                        style={{ color: 'var(--kv-text-muted)' }}
+                      >
+                        {projects.length === 0
+                          ? 'No projects in this org'
+                          : 'No matching projects'}
+                      </div>
+                    ) : (
+                      filteredProjects.map((proj) => {
+                        const isSelected = proj.id === activeProject?.id;
+                        return (
+                          <button
+                            key={proj.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onClick={() => {
+                              onSelectProject(proj.id);
+                              setOpenMenu('none');
+                              setDrawerOpen(false);
+                            }}
+                            className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-left transition-colors"
+                            style={{
+                              backgroundColor: isSelected
+                                ? 'var(--kv-emerald-soft)'
+                                : 'transparent',
+                              border: isSelected
+                                ? '1px solid var(--kv-emerald-border)'
+                                : '1px solid transparent',
+                            }}
+                          >
+                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full shrink-0"
+                                style={{
+                                  backgroundColor: isSelected
+                                    ? 'var(--kv-emerald)'
+                                    : 'var(--kv-text-muted)',
+                                }}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div
+                                  className="text-xs font-semibold truncate"
+                                  style={{
+                                    color: isSelected
+                                      ? 'var(--kv-emerald)'
+                                      : 'var(--kv-text)',
+                                  }}
+                                >
+                                  {proj.name}
+                                </div>
+                                <div
+                                  className="text-[10px] font-mono truncate"
+                                  style={{ color: 'var(--kv-text-muted)' }}
+                                >
+                                  {proj.slug}
+                                </div>
+                              </div>
+                            </div>
+                            {isSelected && (
+                              <Check
+                                className="h-3.5 w-3.5 shrink-0"
+                                style={{ color: 'var(--kv-emerald)' }}
+                              />
+                            )}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {isAdmin && onCreateProject && (
+                    <div
+                      className="p-1.5 border-t"
+                      style={{
+                        borderColor: 'var(--kv-border)',
+                        backgroundColor: 'var(--kv-canvas-subtle)',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenu('none');
+                          setDrawerOpen(false);
+                          onCreateProject();
+                        }}
+                        className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors hover:bg-white/5"
+                        style={{ color: 'var(--kv-cyan)' }}
+                      >
+                        <FolderPlus className="h-3.5 w-3.5 shrink-0" />
+                        <span>New Project</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Embedded Full-Width Environment Segmented Control */}
+            <div
+              className="flex items-center gap-0.5 p-[3px] rounded-[9px] border"
+              style={{
+                backgroundColor: 'var(--kv-inset)',
+                borderColor: 'var(--kv-border)',
+              }}
+              role="group"
+              aria-label="Active Environment"
+            >
+              {environments.map((env) => {
+                const active = selectedEnv === env;
+                const pal = getEnvPalette(env);
+                return (
+                  <button
+                    key={env}
+                    type="button"
+                    onClick={() => onSelectEnv(env)}
+                    className="flex-auto px-1.5 py-[5px] rounded-[6px] font-mono text-[9.5px] font-bold uppercase tracking-[0.04em] flex items-center justify-center gap-1 transition-all whitespace-nowrap"
+                    style={{
+                      backgroundColor: active ? pal.soft : 'transparent',
+                      border: active ? `1px solid ${pal.border}` : '1px solid transparent',
+                      color: active ? pal.color : 'var(--kv-text-muted)',
+                      boxShadow: active ? pal.glow : undefined,
+                    }}
+                    title={`Switch to ${env.toUpperCase()} environment`}
+                  >
+                    <span
+                      className="h-[5px] w-[5px] rounded-full shrink-0"
+                      style={{
+                        backgroundColor: pal.color,
+                        opacity: active ? 1 : 0.45,
+                      }}
+                    />
+                    <span>{env}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Navigation Groups */}
+          <nav className="flex-1 min-h-0 overflow-y-auto px-2.5 py-3 space-y-4">
+            {renderNavGroup('core', 'Vault')}
+            {renderNavGroup('governance', 'Governance')}
+            {renderNavGroup('ops', 'Ops')}
+          </nav>
+
+          {/* Compact Sidebar Footer Strip */}
+          <div
+            className="px-3 py-2.5 border-t flex items-center justify-between font-mono text-[10.5px] shrink-0"
+            style={{
+              borderColor: 'var(--kv-border)',
+              backgroundColor: 'var(--kv-canvas-subtle)',
+            }}
+          >
+            <span
+              className="inline-flex items-center gap-1.5 font-semibold"
+              style={{ color: isKillOn ? 'var(--kv-crimson)' : 'var(--kv-emerald)' }}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${isKillOn ? '' : 'animate-pulse'}`}
+                style={{ backgroundColor: 'currentColor' }}
+              />
+              {isKillOn ? 'HALTED' : 'ARMED'}
+            </span>
+            <span className="text-[10px]" style={{ color: 'var(--kv-text-muted)' }}>
+              KEK{' '}
+              <strong style={{ color: 'var(--kv-cyan)' }}>
+                {system?.activeMasterKeyVersion ?? 'v1'} ({system?.masterKeyVersions.length ?? 1})
+              </strong>
+            </span>
+          </div>
+        </aside>
+
+        {/* =================================================================
+            3. Main Workspace Column + Ultra-Clean 52px Top Header
+           ================================================================= */}
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
           <header
             data-tauri-drag-region={isDesktop ? '' : undefined}
-            className={`px-4 sm:px-6 border-b flex items-center justify-between gap-3 sticky top-0 z-30 shrink-0 backdrop-blur-md ${
-              isDesktop && !isKillOn ? 'h-16 pt-2' : 'h-14'
-            }`}
+            className="kv-top-header h-[52px] px-4 sm:px-5 border-b flex items-center justify-between gap-3 shrink-0 backdrop-blur-md z-25"
             style={{
-              backgroundColor: 'color-mix(in srgb, var(--kv-surface) 88%, transparent)',
+              backgroundColor: 'var(--kv-header-bg)',
               borderColor: 'var(--kv-border)',
             }}
           >
-            <div className="flex items-center gap-2.5 min-w-0">
+            {/* Left: Drawer Button (<=960px) + Bold Page Title + Context Pill */}
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                className={`lg:hidden p-1.5 rounded-lg border ${isDesktop && !isKillOn ? 'ml-14' : ''}`}
+                onClick={() => setDrawerOpen((prev) => !prev)}
+                className="kv-mobile-drawer-btn h-8 w-8 rounded-lg border items-center justify-center shrink-0 transition-colors"
                 style={{
                   borderColor: 'var(--kv-border-strong)',
+                  backgroundColor: 'var(--kv-surface-raised)',
                   color: 'var(--kv-text-secondary)',
                 }}
-                aria-label="Open navigation menu"
+                aria-label="Toggle navigation drawer"
               >
                 <Menu className="h-4 w-4" />
               </button>
 
-              {/* Organization / Project / Environment Hierarchy Switcher */}
-              <div className="flex items-center gap-1.5 min-w-0">
-                <div
-                  className="inline-flex items-center gap-1.5 rounded-lg pl-2 pr-0.5 border max-w-[165px] sm:max-w-[195px]"
+              <h1
+                className="text-[15px] sm:text-[15.5px] font-bold tracking-tight truncate"
+                style={{ color: 'var(--kv-text)' }}
+              >
+                {activeNavMeta.label}
+              </h1>
+
+              {activeProject && (
+                <button
+                  type="button"
+                  onClick={handleContextPillClick}
+                  className="kv-header-context-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-mono text-[11px] font-semibold transition-colors max-w-[240px] shrink-0"
                   style={{
                     backgroundColor: 'var(--kv-inset)',
                     borderColor: 'var(--kv-border-strong)',
+                    color: 'var(--kv-text-secondary)',
                   }}
+                  title={`${activeOrg?.name ?? ''} / ${activeProject.name} (${selectedEnv.toUpperCase()})`}
                 >
-                  <Building2
-                    className="h-3.5 w-3.5 shrink-0"
-                    style={{ color: 'var(--kv-emerald)' }}
+                  <span
+                    className="h-1.5 w-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: envPalette.color }}
                   />
-                  <label htmlFor="kv-org-select" className="sr-only">
-                    Active Organization
-                  </label>
-                  <select
-                    id="kv-org-select"
-                    value={selectedOrgId}
-                    onChange={(e) => onSelectOrg(e.target.value)}
-                    className="kv-select-bare text-xs sm:text-[13px] font-medium py-1.5 truncate max-w-full"
-                    style={{ color: 'var(--kv-text)' }}
+                  <span className="truncate" style={{ color: 'var(--kv-text)' }}>
+                    {activeProject.name}
+                  </span>
+                  <span style={{ color: 'var(--kv-text-muted)' }}>·</span>
+                  <span
+                    className="uppercase tracking-wider shrink-0"
+                    style={{ color: envPalette.color }}
                   >
-                    {organizations.map((org) => (
-                      <option key={org.id} value={org.id}>
-                        {org.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <span
-                  className="text-xs font-mono select-none hidden sm:inline"
-                  style={{ color: 'var(--kv-text-muted)' }}
-                >
-                  /
-                </span>
-
-                <label htmlFor="kv-project-select" className="sr-only">
-                  Active Project
-                </label>
-                <select
-                  id="kv-project-select"
-                  value={selectedProjectId}
-                  disabled={projects.length === 0}
-                  onChange={(e) => onSelectProject(e.target.value)}
-                  className="kv-input w-auto text-xs sm:text-[13px] font-medium py-1.5 max-w-[155px] sm:max-w-[195px] truncate disabled:opacity-60"
-                >
-                  {projects.length === 0 ? (
-                    <option value="">No projects</option>
-                  ) : (
-                    projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))
-                  )}
-                </select>
-
-                {/* Environment Selector */}
-                <div
-                  className="hidden sm:inline-flex items-center rounded-lg p-0.5 border"
-                  style={{
-                    backgroundColor: 'var(--kv-inset)',
-                    borderColor: 'var(--kv-border-strong)',
-                  }}
-                  role="group"
-                  aria-label="Active Environment"
-                >
-                  {environments.map((env) => {
-                    const active = selectedEnv === env;
-                    const envColor =
-                      env === 'prod'
-                        ? 'var(--kv-crimson)'
-                        : env === 'staging'
-                          ? 'var(--kv-amber)'
-                          : 'var(--kv-cyan)';
-                    return (
-                      <button
-                        key={env}
-                        type="button"
-                        onClick={() => onSelectEnv(env)}
-                        className="px-2.5 py-1 rounded-md text-[11px] font-mono font-semibold uppercase tracking-wider transition-all"
-                        style={{
-                          backgroundColor: active ? 'var(--kv-surface-raised)' : 'transparent',
-                          color: active ? envColor : 'var(--kv-text-muted)',
-                          border: active
-                            ? '1px solid var(--kv-border-strong)'
-                            : '1px solid transparent',
-                        }}
-                      >
-                        {env}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <select
-                  aria-label="Active Environment"
-                  value={selectedEnv}
-                  onChange={(e) => onSelectEnv(e.target.value)}
-                  className="sm:hidden kv-input w-auto text-xs font-mono uppercase py-1.5"
-                  style={{ color: 'var(--kv-cyan)' }}
-                >
-                  {environments.map((env) => (
-                    <option key={env} value={env}>
-                      {env}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                    {selectedEnv}
+                  </span>
+                </button>
+              )}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              {/* Live SSE Status Pill + Quick Refresh */}
-              <div className="flex items-center gap-1.5">
+            {/* Right: ONLY LIVE Status + Refresh + Kill Switch (Zero Collisions!) */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <span
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-mono font-semibold tracking-wider border select-none"
+                style={{
+                  backgroundColor:
+                    liveStatus === 'live'
+                      ? 'var(--kv-emerald-soft)'
+                      : liveStatus === 'reconnecting'
+                        ? 'var(--kv-amber-soft)'
+                        : 'var(--kv-surface-raised)',
+                  borderColor:
+                    liveStatus === 'live'
+                      ? 'var(--kv-emerald-border)'
+                      : liveStatus === 'reconnecting'
+                        ? 'var(--kv-amber-border)'
+                        : 'var(--kv-border-strong)',
+                  color:
+                    liveStatus === 'live'
+                      ? 'var(--kv-emerald)'
+                      : liveStatus === 'reconnecting'
+                        ? 'var(--kv-amber)'
+                        : 'var(--kv-text-muted)',
+                }}
+                title={
+                  liveStatus === 'live'
+                    ? 'Real-time SSE stream connected'
+                    : liveStatus === 'reconnecting'
+                      ? 'Reconnecting to real-time SSE stream…'
+                      : 'Live stream disconnected — polling fallback active'
+                }
+              >
                 <span
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold tracking-wider border select-none"
+                  className={`h-2 w-2 rounded-full shrink-0 ${
+                    liveStatus === 'disconnected' ? '' : 'animate-pulse'
+                  }`}
                   style={{
                     backgroundColor:
-                      liveStatus === 'live'
-                        ? 'var(--kv-emerald-soft)'
-                        : liveStatus === 'reconnecting'
-                          ? 'var(--kv-amber-soft)'
-                          : 'var(--kv-surface-raised)',
-                    borderColor:
-                      liveStatus === 'live'
-                        ? 'var(--kv-emerald-border)'
-                        : liveStatus === 'reconnecting'
-                          ? 'var(--kv-amber-border)'
-                          : 'var(--kv-border-strong)',
-                    color:
                       liveStatus === 'live'
                         ? 'var(--kv-emerald)'
                         : liveStatus === 'reconnecting'
                           ? 'var(--kv-amber)'
                           : 'var(--kv-text-muted)',
                   }}
-                  title={
-                    liveStatus === 'live'
-                      ? 'Real-time SSE stream connected'
-                      : liveStatus === 'reconnecting'
-                        ? 'Reconnecting to real-time SSE stream…'
-                        : 'Live stream disconnected — polling fallback active'
-                  }
-                >
-                  <span
-                    className={`h-2 w-2 rounded-full shrink-0 ${
-                      liveStatus === 'disconnected' ? '' : 'animate-pulse'
-                    }`}
-                    style={{
-                      backgroundColor:
-                        liveStatus === 'live'
-                          ? 'var(--kv-emerald)'
-                          : liveStatus === 'reconnecting'
-                            ? 'var(--kv-amber)'
-                            : 'var(--kv-text-muted)',
-                    }}
-                  />
-                  <span className="hidden sm:inline">
-                    {liveStatus === 'live'
-                      ? 'LIVE'
-                      : liveStatus === 'reconnecting'
-                        ? 'RECONNECTING'
-                        : 'OFFLINE'}
-                  </span>
+                />
+                <span>
+                  {liveStatus === 'live'
+                    ? 'LIVE'
+                    : liveStatus === 'reconnecting'
+                      ? 'SYNC'
+                      : 'OFFLINE'}
                 </span>
+              </span>
 
-                {onManualRefresh && (
-                  <button
-                    type="button"
-                    onClick={onManualRefresh}
-                    disabled={refreshing}
-                    className="p-2 rounded-lg border transition-colors disabled:opacity-50"
-                    style={{
-                      backgroundColor: 'var(--kv-surface-raised)',
-                      borderColor: 'var(--kv-border-strong)',
-                      color: 'var(--kv-text-secondary)',
-                    }}
-                    title="Refresh workspace telemetry"
-                    aria-label="Refresh workspace telemetry"
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-                  </button>
-                )}
-              </div>
+              {onManualRefresh && (
+                <button
+                  type="button"
+                  onClick={onManualRefresh}
+                  disabled={refreshing}
+                  className="h-8 w-8 rounded-lg border inline-flex items-center justify-center transition-colors disabled:opacity-50"
+                  style={{
+                    backgroundColor: 'var(--kv-surface-raised)',
+                    borderColor: 'var(--kv-border-strong)',
+                    color: 'var(--kv-text-secondary)',
+                  }}
+                  title="Refresh workspace telemetry"
+                  aria-label="Refresh workspace telemetry"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                </button>
+              )}
 
-              {/* Emergency Kill Switch */}
               <button
                 type="button"
                 disabled={!isAdmin}
@@ -746,92 +1562,65 @@ export function AppShell({
                       : 'Engage global emergency kill switch'
                     : 'Admin role required to toggle global kill switch'
                 }
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold transition-all disabled:opacity-45 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-mono font-semibold tracking-wide transition-all disabled:opacity-45 disabled:cursor-not-allowed"
                 style={{
                   backgroundColor: isKillOn ? 'var(--kv-crimson)' : 'var(--kv-crimson-soft)',
                   border: `1px solid ${isKillOn ? 'var(--kv-crimson)' : 'var(--kv-crimson-border)'}`,
                   color: isKillOn ? '#ffffff' : 'var(--kv-crimson)',
                 }}
               >
-                <Power className="h-3.5 w-3.5" />
-                <span className="hidden md:inline">
-                  {isKillOn ? 'KILL SWITCH: ON' : 'KILL SWITCH'}
+                <Power className="h-3.5 w-3.5 shrink-0" />
+                <span className="kv-kill-label-full">
+                  {isKillOn ? 'KILL ACTIVE' : 'KILL SWITCH'}
                 </span>
+                <span className="kv-kill-label-short">{isKillOn ? 'ON' : 'KILL'}</span>
               </button>
-
-              {/* Theme Toggle */}
-              <button
-                type="button"
-                onClick={onToggleTheme}
-                className="p-2 rounded-lg border transition-colors"
-                style={{
-                  backgroundColor: 'var(--kv-surface-raised)',
-                  borderColor: 'var(--kv-border-strong)',
-                  color: 'var(--kv-text-secondary)',
-                }}
-                title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} theme`}
-                aria-label="Toggle color theme"
-              >
-                {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              </button>
-
-              {/* User Role + Sign Out / Manage Servers */}
-              <div
-                className="hidden sm:flex items-center gap-2 pl-2.5 ml-1 border-l"
-                style={{ borderColor: 'var(--kv-border)' }}
-              >
-                <div className="text-right leading-tight hidden xl:block">
-                  <div className="text-xs font-medium" style={{ color: 'var(--kv-text)' }}>
-                    {user.name}
-                  </div>
-                  <div className="text-[11px] font-mono" style={{ color: 'var(--kv-text-muted)' }}>
-                    {user.email}
-                  </div>
-                </div>
-                <RoleBadge role={user.role} />
-              </div>
-
-              {isDesktop ? (
-                <button
-                  type="button"
-                  onClick={() => onOpenDesktopConnections?.()}
-                  className="p-2 rounded-lg border transition-colors"
-                  style={{
-                    backgroundColor: 'var(--kv-surface-raised)',
-                    borderColor: 'var(--kv-border-strong)',
-                    color: 'var(--kv-text-secondary)',
-                  }}
-                  title="Manage server connections"
-                  aria-label="Manage server connections"
-                >
-                  <Server className="h-4 w-4" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onLogout}
-                  className="p-2 rounded-lg border transition-colors"
-                  style={{
-                    backgroundColor: 'var(--kv-surface-raised)',
-                    borderColor: 'var(--kv-border-strong)',
-                    color: 'var(--kv-text-secondary)',
-                  }}
-                  title="Sign out"
-                  aria-label="Sign out"
-                >
-                  <LogOut className="h-4 w-4" />
-                </button>
-              )}
             </div>
           </header>
 
-          {/* Page Content */}
-          <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1440px] w-full mx-auto">
-            {children}
+          {/* Slim Mobile Context Strip (<= 540px only) */}
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="kv-mobile-context-strip w-full px-3 py-1.5 border-b items-center justify-between gap-2 text-left shrink-0"
+            style={{
+              backgroundColor: 'var(--kv-canvas-subtle)',
+              borderColor: 'var(--kv-border)',
+            }}
+          >
+            <span className="flex items-center gap-1.5 min-w-0 text-xs">
+              <span
+                className="h-2 w-2 rounded-[2px] shrink-0"
+                style={{ backgroundColor: activeOrgAccent.accent }}
+              />
+              <span className="truncate font-medium" style={{ color: 'var(--kv-text-secondary)' }}>
+                {activeOrg?.name}
+              </span>
+              <span style={{ color: 'var(--kv-text-muted)' }}>/</span>
+              <span className="truncate font-semibold" style={{ color: 'var(--kv-text)' }}>
+                {activeProject?.name ?? 'No project'}
+              </span>
+            </span>
+            <span
+              className="px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase shrink-0"
+              style={{
+                backgroundColor: envPalette.soft,
+                border: `1px solid ${envPalette.border}`,
+                color: envPalette.color,
+              }}
+            >
+              {selectedEnv}
+            </span>
+          </button>
+
+          {/* Main Content Area */}
+          <main className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-5 sm:py-6">
+            <div className="max-w-[1440px] mx-auto">{children}</div>
           </main>
         </div>
       </div>
 
+      {/* Kill Switch Confirm Dialog */}
       <ConfirmDialog
         open={killConfirmOpen}
         onClose={() => setKillConfirmOpen(false)}
@@ -841,8 +1630,8 @@ export function AppShell({
         title={isKillOn ? 'Disengage Global Kill Switch?' : 'Engage Global Emergency Kill Switch?'}
         description={
           isKillOn
-            ? 'Resumes Keyveil data-plane proxy traffic across all active routes and agent grants immediately.'
-            : 'Immediately blocks ALL data-plane proxy calls (/r/:slug/* and /v1/proxy) across every project, route, and AI agent with HTTP 503. Control-plane access remains available for incident response.'
+            ? 'All enabled routes and valid agent tokens will immediately resume forwarding requests to upstream APIs.'
+            : 'Every single proxy request (/r/* and /v1/proxy) across all projects and agents will immediately fail closed with HTTP 503. Existing Control Plane admin sessions remain active.'
         }
         confirmLabel={isKillOn ? 'Resume Proxy Traffic' : 'Engage Kill Switch Now'}
       />
