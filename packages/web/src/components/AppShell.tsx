@@ -2502,13 +2502,14 @@ export function AppShell({
           return (
             <div
               aria-hidden="true"
-              className="kv-org-tile kv-org-drag-ghost"
+              className="kv-org-tile kv-org-drag-ghost fixed"
               style={
                 {
                   '--org-accent': palette.accent,
                   '--org-accent-soft': palette.soft,
                   '--org-accent-border': palette.border,
                   '--org-accent-glow': palette.glow,
+                  position: 'fixed',
                   left: `${orgDrag.left}px`,
                   top: `${orgDrag.top}px`,
                   width: `${orgDrag.width}px`,

@@ -405,18 +405,6 @@
     opacity: 0 !important;
   }
 
-  .kv-org-drag-ghost {
-    position: fixed;
-    z-index: 200;
-    pointer-events: none;
-    transform: scale(1.08);
-    border-radius: 10px;
-    box-shadow:
-      0 14px 32px rgba(0, 0, 0, 0.55),
-      0 0 0 1.5px var(--org-accent, var(--kv-emerald)),
-      0 0 18px var(--org-accent-glow, rgba(16, 185, 129, 0.42));
-  }
-
   .kv-org-pill-bar {
     position: absolute;
     left: 0;
@@ -488,6 +476,20 @@
 
   .kv-org-tile:active {
     transform: scale(0.95);
+  }
+
+  .kv-org-tile.kv-org-drag-ghost {
+    position: fixed;
+    z-index: 200;
+    margin: 0;
+    pointer-events: none;
+    transition: none;
+    transform: scale(1.08);
+    border-radius: 10px;
+    box-shadow:
+      0 14px 32px rgba(0, 0, 0, 0.55),
+      0 0 0 1.5px var(--org-accent, var(--kv-emerald)),
+      0 0 18px var(--org-accent-glow, rgba(16, 185, 129, 0.42));
   }
 
   .kv-org-tile-wrap.is-active .kv-org-tile {
