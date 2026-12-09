@@ -1,0 +1,844 @@
+/* ============================================================================
+   Keyveil Micro-Animations & Tactile Motion System
+   ----------------------------------------------------------------------------
+   Aesthetic: Subtle, tactile, purposeful craftsmanship (Linear / Raycast /
+   Vercel / Apple hardware LEDs). Pure GPU-friendly CSS built for macOS
+   Tauri 2 WKWebView (Safari 16.4+) and Chromium, tuned for both Obsidian Dark
+   and Crisp Light themes.
+   ============================================================================ */
+
+/* ----------------------------------------------------------------------------
+   CSS Houdini Registered Properties
+   Note: @property MUST live at top-level (outside @layer) per CSS spec.
+   Supported in macOS 13.3+ WKWebView (Safari 16.4+) and Chromium 85+.
+   Graceful static/breathing fallbacks are provided below for older engines.
+   ---------------------------------------------------------------------------- */
+
+@property --kv-snake-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --active-org-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #10b981;
+}
+
+@property --active-org-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgba(16, 185, 129, 0.16);
+}
+
+@property --active-org-glow {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgba(16, 185, 129, 0.34);
+}
+
+/* ----------------------------------------------------------------------------
+   Theme-Tuned Motion Tokens
+   ---------------------------------------------------------------------------- */
+
+:root,
+[data-theme="dark"] {
+  --kv-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --kv-motion-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --kv-sheen-opacity: 0.22;
+  --kv-nav-hover-wash: rgba(148, 163, 184, 0.045);
+  --kv-nav-hover-edge: rgba(148, 163, 184, 0.14);
+  --kv-kpi-hover-shadow:
+    0 10px 26px -10px rgba(0, 0, 0, 0.56),
+    0 0 0 1px rgba(16, 185, 129, 0.14),
+    0 0 22px -8px rgba(16, 185, 129, 0.22);
+  --kv-kpi-bloom-opacity: 1;
+  --kv-org-heading-tint-stop: 14%;
+  --kv-org-heading-mid-stop: 4.5%;
+  --kv-org-heading-line-opacity: 0.45;
+}
+
+[data-theme="light"] {
+  --kv-sheen-opacity: 0.26;
+  --kv-nav-hover-wash: rgba(15, 23, 42, 0.03);
+  --kv-nav-hover-edge: rgba(15, 23, 42, 0.085);
+  --kv-kpi-hover-shadow:
+    0 10px 24px -10px rgba(15, 23, 42, 0.14),
+    0 0 0 1px rgba(5, 150, 105, 0.16),
+    0 2px 16px -6px rgba(5, 150, 105, 0.14);
+  --kv-kpi-bloom-opacity: 0.65;
+  --kv-org-heading-tint-stop: 10%;
+  --kv-org-heading-mid-stop: 3%;
+  --kv-org-heading-line-opacity: 0.36;
+}
+
+/* ----------------------------------------------------------------------------
+   Base Positioning Defaults (inside @layer components so Tailwind utilities
+   such as `absolute` on corner-pinned status dots always take precedence)
+   ---------------------------------------------------------------------------- */
+
+@layer components {
+  .kv-live-radar,
+  .kv-nav-item-motion,
+  .kv-rail-tool-btn,
+  .kv-org-heading-card {
+    position: relative;
+  }
+
+  .kv-env-prod-sheen,
+  .kv-kpi-card {
+    position: relative;
+    overflow: hidden;
+  }
+}
+
+/* ============================================================================
+   1. .kv-org-tile-snake — Active Organization Icon "Snake Glow" Border
+   ----------------------------------------------------------------------------
+   Applied to the active .kv-org-tile button (parent .kv-org-tile-wrap sets
+   --org-accent, --org-accent-soft, --org-accent-border, --org-accent-glow).
+   Uses ::before so .kv-org-tile::after inner rim highlight stays untouched.
+   ============================================================================ */
+
+@keyframes kvSnakeOrbit {
+  from {
+    --kv-snake-angle: 0deg;
+  }
+  to {
+    --kv-snake-angle: 360deg;
+  }
+}
+
+@keyframes kvOrgHaloBreathe {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px var(--org-accent-soft, rgba(16, 185, 129, 0.16)),
+      0 2px 10px -2px var(--org-accent-glow, rgba(16, 185, 129, 0.24));
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px var(--org-accent-border, rgba(16, 185, 129, 0.36)),
+      0 3px 16px -1px var(--org-accent-glow, rgba(16, 185, 129, 0.42));
+  }
+}
+
+@keyframes kvOrgHaloBreatheLight {
+  0%,
+  100% {
+    box-shadow:
+      0 1px 2px rgba(15, 23, 42, 0.06),
+      0 0 0 1px var(--org-accent-soft, rgba(5, 150, 105, 0.14)),
+      0 2px 9px -2px var(--org-accent-glow, rgba(5, 150, 105, 0.2));
+  }
+  50% {
+    box-shadow:
+      0 2px 5px rgba(15, 23, 42, 0.08),
+      0 0 0 1px var(--org-accent-border, rgba(5, 150, 105, 0.3)),
+      0 4px 14px -2px var(--org-accent-glow, rgba(5, 150, 105, 0.32));
+  }
+}
+
+.kv-org-tile-wrap.is-active .kv-org-tile.kv-org-tile-snake,
+.kv-org-tile-snake {
+  position: relative;
+  isolation: isolate;
+  /* Softened resting hairline so the orbiting luminous comet reads crisply,
+     while acting as a clean fallback border on engines without @property. */
+  border-color: var(--org-accent-border, rgba(16, 185, 129, 0.44));
+  animation: kvOrgHaloBreathe 3.8s ease-in-out infinite;
+  --kv-snake-tail: var(--org-accent-soft, rgba(16, 185, 129, 0.16));
+  --kv-snake-mid: var(--org-accent-border, rgba(16, 185, 129, 0.48));
+  --kv-snake-head: var(--org-accent, #10b981);
+}
+
+@supports (color: color-mix(in srgb, white 50%, black)) {
+  .kv-org-tile-wrap.is-active .kv-org-tile.kv-org-tile-snake,
+  .kv-org-tile-snake {
+    border-color: color-mix(in srgb, var(--org-accent, #10b981) 34%, transparent);
+    --kv-snake-tail: color-mix(in srgb, var(--org-accent, #10b981) 14%, transparent);
+    --kv-snake-mid: color-mix(in srgb, var(--org-accent, #10b981) 52%, transparent);
+    --kv-snake-head: color-mix(in srgb, var(--org-accent, #10b981) 52%, #ffffff);
+  }
+
+  [data-theme="light"] .kv-org-tile-wrap.is-active .kv-org-tile.kv-org-tile-snake,
+  [data-theme="light"] .kv-org-tile-snake {
+    border-color: color-mix(in srgb, var(--org-accent, #059669) 32%, transparent);
+    --kv-snake-tail: color-mix(in srgb, var(--org-accent, #059669) 14%, transparent);
+    --kv-snake-mid: color-mix(in srgb, var(--org-accent, #059669) 56%, transparent);
+    --kv-snake-head: color-mix(in srgb, var(--org-accent, #059669) 82%, #ffffff);
+  }
+}
+
+[data-theme="light"] .kv-org-tile-wrap.is-active .kv-org-tile.kv-org-tile-snake,
+[data-theme="light"] .kv-org-tile-snake {
+  animation-name: kvOrgHaloBreatheLight;
+}
+
+.kv-org-tile-snake::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.75px;
+  pointer-events: none;
+  z-index: 2;
+  background: conic-gradient(
+    from var(--kv-snake-angle, 35deg),
+    transparent 0deg,
+    transparent 208deg,
+    var(--kv-snake-tail) 256deg,
+    var(--kv-snake-mid) 304deg,
+    var(--org-accent, #10b981) 338deg,
+    var(--kv-snake-head) 352deg,
+    transparent 359deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: kvSnakeOrbit 4.2s linear infinite;
+}
+
+.kv-org-tile-snake:hover::before {
+  filter: brightness(1.1);
+}
+
+/* ============================================================================
+   2. .kv-brand-shield-glow — Top Full-Width Brand Bar Shield
+   ----------------------------------------------------------------------------
+   Subtle emerald/cyan drop-shadow breathe (5s) + gentle sheen lift on hover.
+   Works both on a wrapper element around <KeyveilLogo /> and on the SVG itself.
+   Never applies overflow:hidden so corner status dots can emit radar rings.
+   ============================================================================ */
+
+@keyframes kvShieldBreatheDark {
+  0%,
+  100% {
+    filter:
+      drop-shadow(0 0 4px rgba(16, 185, 129, 0.22))
+      drop-shadow(0 0 10px rgba(6, 182, 212, 0.1));
+  }
+  50% {
+    filter:
+      drop-shadow(0 0 7px rgba(16, 185, 129, 0.42))
+      drop-shadow(0 0 14px rgba(6, 182, 212, 0.22));
+  }
+}
+
+@keyframes kvShieldBreatheLight {
+  0%,
+  100% {
+    filter:
+      drop-shadow(0 1px 3px rgba(5, 150, 105, 0.16))
+      drop-shadow(0 0 6px rgba(8, 145, 178, 0.08));
+  }
+  50% {
+    filter:
+      drop-shadow(0 2px 6px rgba(5, 150, 105, 0.28))
+      drop-shadow(0 0 10px rgba(8, 145, 178, 0.16));
+  }
+}
+
+.kv-brand-shield-glow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 240ms var(--kv-motion-ease), filter 240ms ease;
+  animation: kvShieldBreatheDark 5s ease-in-out infinite;
+}
+
+[data-theme="light"] .kv-brand-shield-glow {
+  animation-name: kvShieldBreatheLight;
+}
+
+.kv-brand-shield-glow svg {
+  transition: transform 240ms var(--kv-motion-ease), filter 240ms ease;
+}
+
+.kv-brand-shield-glow:hover,
+.kv-brand-bar:hover .kv-brand-shield-glow,
+button:hover > .kv-brand-shield-glow,
+button:hover .kv-brand-shield-glow {
+  filter:
+    drop-shadow(0 0 8px rgba(16, 185, 129, 0.5))
+    drop-shadow(0 0 16px rgba(6, 182, 212, 0.28))
+    brightness(1.08);
+}
+
+[data-theme="light"] .kv-brand-shield-glow:hover,
+[data-theme="light"] .kv-brand-bar:hover .kv-brand-shield-glow,
+[data-theme="light"] button:hover > .kv-brand-shield-glow,
+[data-theme="light"] button:hover .kv-brand-shield-glow {
+  filter:
+    drop-shadow(0 2px 7px rgba(5, 150, 105, 0.34))
+    drop-shadow(0 0 11px rgba(8, 145, 178, 0.2))
+    brightness(1.05);
+}
+
+.kv-brand-bar:hover .kv-brand-shield-glow svg,
+button:hover .kv-brand-shield-glow svg,
+.kv-brand-shield-glow:hover svg {
+  transform: scale(1.035);
+}
+
+/* ============================================================================
+   3. .kv-live-radar — Expanding Sonar Dot for LIVE Pill & Server Status Dot
+   ----------------------------------------------------------------------------
+   Whisper-quiet expanding sonar ring (scale 1 -> 2.35, opacity 0.55 -> 0)
+   over 2.8s with a calm rest beat at the end of each cycle.
+   ============================================================================ */
+
+@keyframes kvLiveSonar {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(2.35);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.35);
+    opacity: 0;
+  }
+}
+
+.kv-live-radar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background-color: rgba(16, 185, 129, 0.22);
+  box-shadow: 0 0 0 1.25px var(--kv-emerald);
+  pointer-events: none;
+  animation: kvLiveSonar 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+[data-theme="light"] .kv-live-radar::after {
+  background-color: rgba(5, 150, 105, 0.16);
+  box-shadow: 0 0 0 1.25px var(--kv-emerald);
+}
+
+/* ============================================================================
+   4. .kv-env-prod-sheen — Healthy Emerald PROD Pill Gentle Sheen
+   ----------------------------------------------------------------------------
+   Glides a super-subtle translucent diagonal emerald light streak across the
+   active PROD button / topbar context pill every 6.5s (opacity 0.22).
+   ============================================================================ */
+
+@keyframes kvProdSheen {
+  0%,
+  72% {
+    transform: translateX(-180%) skewX(-18deg);
+    opacity: 0;
+  }
+  77% {
+    opacity: var(--kv-sheen-opacity, 0.22);
+  }
+  94% {
+    transform: translateX(300%) skewX(-18deg);
+    opacity: var(--kv-sheen-opacity, 0.22);
+  }
+  100% {
+    transform: translateX(320%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+.kv-env-prod-sheen {
+  isolation: isolate;
+}
+
+.kv-env-prod-sheen::after {
+  content: "";
+  position: absolute;
+  inset: -25% 0;
+  width: 52%;
+  pointer-events: none;
+  background: linear-gradient(
+    108deg,
+    transparent 0%,
+    rgba(16, 185, 129, 0) 20%,
+    rgba(52, 211, 153, 0.65) 48%,
+    rgba(167, 243, 208, 0.5) 56%,
+    rgba(16, 185, 129, 0) 80%,
+    transparent 100%
+  );
+  transform: translateX(-180%) skewX(-18deg);
+  opacity: 0;
+  animation: kvProdSheen 6.5s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
+}
+
+[data-theme="light"] .kv-env-prod-sheen::after {
+  background: linear-gradient(
+    108deg,
+    transparent 0%,
+    rgba(5, 150, 105, 0) 20%,
+    rgba(16, 185, 129, 0.45) 46%,
+    rgba(255, 255, 255, 0.72) 56%,
+    rgba(5, 150, 105, 0) 80%,
+    transparent 100%
+  );
+}
+
+/* ============================================================================
+   5. .kv-nav-item-motion & .kv-rail-tool-btn — Sidebar & Global Rail Motion
+   ----------------------------------------------------------------------------
+   Smooth hover background/border interpolation, 1.5px micro-nudge on inactive
+   nav icons, tactile press feedback, and spring-expanded active left bars.
+   ============================================================================ */
+
+.kv-nav-item-motion {
+  transition:
+    background-color 165ms var(--kv-motion-ease),
+    border-color 165ms var(--kv-motion-ease),
+    color 150ms ease,
+    box-shadow 180ms var(--kv-motion-ease),
+    transform 120ms ease;
+}
+
+.kv-nav-item-motion::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 50%;
+  width: 2.5px;
+  height: 16px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--kv-emerald);
+  transform: translateY(-50%) scaleY(0);
+  transform-origin: center;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 240ms var(--kv-motion-spring),
+    opacity 160ms ease,
+    box-shadow 200ms ease;
+}
+
+.kv-nav-item-motion.is-active::before,
+.kv-nav-item-motion[aria-current="page"]::before,
+.kv-nav-item-motion[data-active="true"]::before {
+  transform: translateY(-50%) scaleY(1);
+  opacity: 1;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.42);
+}
+
+.kv-nav-item-motion svg {
+  transition:
+    transform 185ms var(--kv-motion-ease),
+    color 150ms ease,
+    opacity 150ms ease;
+}
+
+.kv-nav-item-motion:not(.is-active):not([aria-current="page"]):not([data-active="true"]):hover {
+  border-color: var(--kv-nav-hover-edge);
+  box-shadow: inset 0 0 0 999px var(--kv-nav-hover-wash);
+}
+
+.kv-nav-item-motion:not(.is-active):not([aria-current="page"]):not([data-active="true"]):hover svg {
+  transform: translateX(1.5px);
+}
+
+.kv-nav-item-motion:active {
+  transform: scale(0.99);
+}
+
+/* Global Rail Icon Tool Buttons (56px First Pane) */
+
+.kv-rail-tool-btn {
+  transition:
+    background-color 165ms var(--kv-motion-ease),
+    border-color 165ms var(--kv-motion-ease),
+    color 150ms ease,
+    box-shadow 180ms var(--kv-motion-ease),
+    transform 130ms var(--kv-motion-ease);
+}
+
+.kv-rail-tool-btn svg {
+  transition: transform 185ms var(--kv-motion-ease), color 150ms ease;
+}
+
+.kv-rail-tool-btn:not(.is-active):not([aria-current="page"]):not([aria-pressed="true"]):not([data-active="true"]):hover {
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.16);
+}
+
+[data-theme="light"] .kv-rail-tool-btn:not(.is-active):not([aria-current="page"]):not([aria-pressed="true"]):not([data-active="true"]):hover {
+  box-shadow: 0 2px 6px -2px rgba(15, 23, 42, 0.09);
+}
+
+.kv-rail-tool-btn:hover svg {
+  transform: scale(1.06);
+}
+
+.kv-rail-tool-btn:active {
+  transform: scale(0.94);
+}
+
+/* Spring expansion upgrade for left rail pill & global tool indicator bars */
+
+.kv-org-pill-bar,
+.kv-rail-tool-bar,
+.kv-rail-pill-bar {
+  transition:
+    height 235ms var(--kv-motion-spring),
+    transform 235ms var(--kv-motion-spring),
+    opacity 160ms ease,
+    box-shadow 200ms ease;
+}
+
+/* ============================================================================
+   6. .kv-badge-pop — Sidebar Count Badges
+   ----------------------------------------------------------------------------
+   Clean, restrained mount pop + smooth color/scale interpolation on updates
+   and parent row hover.
+   ============================================================================ */
+
+@keyframes kvBadgePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.kv-badge-pop {
+  animation: kvBadgePop 220ms var(--kv-motion-ease) both;
+  transition:
+    background-color 180ms var(--kv-motion-ease),
+    border-color 180ms var(--kv-motion-ease),
+    color 180ms ease,
+    transform 180ms var(--kv-motion-ease),
+    opacity 160ms ease;
+}
+
+.kv-nav-item-motion:hover .kv-badge-pop,
+.kv-rail-tool-btn:hover .kv-badge-pop {
+  transform: scale(1.04);
+}
+
+/* ============================================================================
+   7. .kv-kpi-card & .kv-kpi-tick — Overview Telemetry Stat Cards
+   ----------------------------------------------------------------------------
+   Delicate radial top-border shimmer + -1.5px hover lift + accent border glow,
+   plus a crisp 650ms emerald highlight pulse on live SSE counter increments.
+   ============================================================================ */
+
+.kv-kpi-card {
+  transition:
+    transform 210ms var(--kv-motion-ease),
+    border-color 200ms ease,
+    box-shadow 230ms var(--kv-motion-ease),
+    background-color 180ms ease;
+}
+
+/* Delicate top-edge shimmer hairline */
+.kv-kpi-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(16, 185, 129, 0.68) 38%,
+    rgba(6, 182, 212, 0.65) 62%,
+    transparent 100%
+  );
+  opacity: 0;
+  transform: scaleX(0.62);
+  transform-origin: center;
+  transition:
+    opacity 230ms var(--kv-motion-ease),
+    transform 280ms var(--kv-motion-ease);
+  pointer-events: none;
+}
+
+/* Whisper-soft radial top-edge glow bloom */
+.kv-kpi-card::after {
+  content: "";
+  position: absolute;
+  top: -28px;
+  left: 50%;
+  width: 78%;
+  height: 54px;
+  transform: translateX(-50%);
+  background: radial-gradient(
+    ellipse at center,
+    rgba(16, 185, 129, 0.13) 0%,
+    rgba(6, 182, 212, 0.05) 45%,
+    transparent 74%
+  );
+  opacity: 0;
+  transition: opacity 250ms ease;
+  pointer-events: none;
+}
+
+.kv-kpi-card:hover {
+  transform: translateY(-1.5px);
+  border-color: var(--kv-emerald-border);
+  box-shadow: var(--kv-kpi-hover-shadow);
+}
+
+.kv-kpi-card:hover::before {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.kv-kpi-card:hover::after {
+  opacity: var(--kv-kpi-bloom-opacity, 1);
+}
+
+button.kv-kpi-card:active {
+  transform: translateY(0);
+}
+
+@keyframes kvKpiTickDark {
+  0% {
+    color: var(--kv-emerald);
+    text-shadow: 0 0 14px rgba(16, 185, 129, 0.54);
+    transform: scale(1.028);
+  }
+  38% {
+    color: var(--kv-emerald);
+    text-shadow: 0 0 9px rgba(16, 185, 129, 0.32);
+    transform: scale(1.012);
+  }
+  100% {
+    color: var(--kv-text);
+    text-shadow: 0 0 0 transparent;
+    transform: scale(1);
+  }
+}
+
+@keyframes kvKpiTickLight {
+  0% {
+    color: var(--kv-emerald);
+    text-shadow: 0 0 10px rgba(5, 150, 105, 0.28);
+    transform: scale(1.028);
+  }
+  38% {
+    color: var(--kv-emerald);
+    text-shadow: 0 0 6px rgba(5, 150, 105, 0.16);
+    transform: scale(1.012);
+  }
+  100% {
+    color: var(--kv-text);
+    text-shadow: 0 0 0 transparent;
+    transform: scale(1);
+  }
+}
+
+.kv-kpi-tick {
+  transform-origin: left center;
+  animation: kvKpiTickDark 650ms var(--kv-motion-ease) both;
+}
+
+[data-theme="light"] .kv-kpi-tick {
+  animation-name: kvKpiTickLight;
+}
+
+/* ============================================================================
+   8. .kv-kill-pulse — Emergency Kill Switch Engaged State
+   ----------------------------------------------------------------------------
+   Tasteful crimson outer breathing ring (2s ease-in-out) ONLY when active.
+   ============================================================================ */
+
+@keyframes kvKillPulseDark {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgba(239, 68, 68, 0.44),
+      0 0 12px rgba(239, 68, 68, 0.18);
+  }
+  50% {
+    box-shadow:
+      0 0 0 4.5px rgba(239, 68, 68, 0),
+      0 0 18px rgba(239, 68, 68, 0.34);
+  }
+}
+
+@keyframes kvKillPulseLight {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgba(220, 38, 38, 0.36),
+      0 0 10px rgba(220, 38, 38, 0.12);
+  }
+  50% {
+    box-shadow:
+      0 0 0 4.5px rgba(220, 38, 38, 0),
+      0 0 14px rgba(220, 38, 38, 0.22);
+  }
+}
+
+.kv-kill-pulse {
+  animation: kvKillPulseDark 2s ease-in-out infinite;
+}
+
+[data-theme="light"] .kv-kill-pulse {
+  animation-name: kvKillPulseLight;
+}
+
+/* ============================================================================
+   9. .kv-org-heading-card — Rich Organization Heading Ambient Tint
+   ----------------------------------------------------------------------------
+   Subtle ambient top-left radial tint matching --active-org-accent with smooth
+   220ms color morphing (via @property) when switching orgs (ZH, FT, TR, CL).
+   ============================================================================ */
+
+.kv-org-heading-card {
+  background-image: radial-gradient(
+    130% 115% at 0% 0%,
+    var(--active-org-soft, rgba(16, 185, 129, 0.14)) 0%,
+    transparent 68%
+  );
+  transition:
+    --active-org-accent 220ms var(--kv-motion-ease),
+    --active-org-soft 220ms var(--kv-motion-ease),
+    --active-org-glow 220ms var(--kv-motion-ease),
+    border-color 220ms ease,
+    background-color 220ms ease;
+}
+
+@supports (color: color-mix(in srgb, white 50%, black)) {
+  .kv-org-heading-card {
+    background-image: radial-gradient(
+      130% 115% at 0% 0%,
+      color-mix(in srgb, var(--active-org-accent, #10b981) var(--kv-org-heading-tint-stop, 14%), transparent) 0%,
+      color-mix(in srgb, var(--active-org-accent, #10b981) var(--kv-org-heading-mid-stop, 4.5%), transparent) 40%,
+      transparent 72%
+    );
+  }
+}
+
+.kv-org-heading-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 66%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    var(--active-org-accent, #10b981) 0%,
+    transparent 100%
+  );
+  opacity: var(--kv-org-heading-line-opacity, 0.45);
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+
+/* ============================================================================
+   Reduced Motion Accessibility — Clean Static Fallbacks
+   ============================================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  .kv-org-tile-wrap.is-active .kv-org-tile.kv-org-tile-snake,
+  .kv-org-tile-snake {
+    animation: none !important;
+    border-color: var(--org-accent, var(--kv-emerald));
+    box-shadow:
+      0 0 0 1px var(--org-accent-soft, rgba(16, 185, 129, 0.16)),
+      0 2px 10px -2px var(--org-accent-glow, rgba(16, 185, 129, 0.24));
+  }
+
+  .kv-org-tile-snake::before {
+    animation: none !important;
+    display: none;
+  }
+
+  .kv-brand-shield-glow {
+    animation: none !important;
+    transition: none;
+  }
+
+  .kv-brand-bar:hover .kv-brand-shield-glow svg,
+  button:hover .kv-brand-shield-glow svg,
+  .kv-brand-shield-glow:hover svg {
+    transform: none;
+  }
+
+  .kv-live-radar::after {
+    animation: none !important;
+    display: none;
+  }
+
+  .kv-env-prod-sheen::after {
+    animation: none !important;
+    display: none;
+  }
+
+  .kv-nav-item-motion,
+  .kv-nav-item-motion::before,
+  .kv-nav-item-motion svg,
+  .kv-rail-tool-btn,
+  .kv-rail-tool-btn svg,
+  .kv-org-pill-bar,
+  .kv-rail-tool-bar,
+  .kv-rail-pill-bar {
+    transition: none !important;
+  }
+
+  .kv-nav-item-motion:not(.is-active):not([aria-current="page"]):not([data-active="true"]):hover svg,
+  .kv-nav-item-motion:active,
+  .kv-rail-tool-btn:hover svg,
+  .kv-rail-tool-btn:active {
+    transform: none;
+  }
+
+  .kv-badge-pop {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .kv-nav-item-motion:hover .kv-badge-pop,
+  .kv-rail-tool-btn:hover .kv-badge-pop {
+    transform: none;
+  }
+
+  .kv-kpi-card,
+  .kv-kpi-card::before,
+  .kv-kpi-card::after {
+    transition: none !important;
+  }
+
+  .kv-kpi-card:hover,
+  button.kv-kpi-card:active {
+    transform: none;
+  }
+
+  .kv-kpi-tick {
+    animation: none !important;
+  }
+
+  .kv-kill-pulse {
+    animation: none !important;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.36);
+  }
+
+  [data-theme="light"] .kv-kill-pulse {
+    box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.32);
+  }
+
+  .kv-org-heading-card,
+  .kv-org-heading-card::before {
+    transition: none !important;
+  }
+}

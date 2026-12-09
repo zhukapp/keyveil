@@ -1397,9 +1397,14 @@ export function createControlPlaneRouter(
   api.get('/overview', (c) => {
     const auth = requireAuth(c);
     const organizationId = resolveQueryOrgId(c, auth);
+    const projectId = c.req.query('projectId')?.trim() || undefined;
+    if (projectId) {
+      assertProjectAllowed(c, auth, projectId);
+    }
     return c.json(
       store.getDashboardOverview({
         organizationId,
+        projectId,
         allowedOrgIds: auth.allowedOrgIds,
       }),
     );

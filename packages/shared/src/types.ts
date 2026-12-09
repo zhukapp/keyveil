@@ -532,6 +532,18 @@ export interface DashboardOverview {
   recentAudit: AuditLogEntry[];
   system: SystemState;
   chainStatus: AuditChainVerification;
+  scope?: {
+    organizationId: string | null;
+    projectId: string | null;
+    projectName: string | null;
+  };
+  globalCounts?: {
+    organizations: number;
+    projects: number;
+    pendingApprovals: number;
+    auditEntries: number;
+    webhooks: number;
+  };
 }
 
 export interface EnvImportCandidate {

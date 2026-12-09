@@ -405,6 +405,8 @@ describe('Keyveil Server — End-to-End Security & Integration Suite', () => {
   afterAll(async () => {
     await bundle.webhookDispatcher.flush();
     store.close();
+    upstreamServer.closeAllConnections?.();
+    webhookServer.closeAllConnections?.();
     await new Promise<void>((resolve) => upstreamServer.close(() => resolve()));
     await new Promise<void>((resolve) => webhookServer.close(() => resolve()));
     rmSync(tmpDir, { recursive: true, force: true });
@@ -1516,6 +1518,7 @@ describe('Keyveil Server — End-to-End Security & Integration Suite', () => {
     const ssrfWhTest = await strictBundle.webhookDispatcher.testWebhook(privateWh.webhook.id);
     expect(ssrfWhTest).toMatchObject({ ok: false, statusCode: null });
     expect(ssrfWhTest?.error).toContain('private');
+    store.deleteWebhook(privateWh.webhook.id);
 
     // Verify SHA-256 tamper-evident hash chain across ALL audit entries
     const verifyRes = await adminSession.request('/api/v1/audit/verify');
@@ -2315,6 +2318,35 @@ describe('Keyveil Server — End-to-End Security & Integration Suite', () => {
     ).grants;
     expect(emptyProjGrants).toEqual([]);
 
+    // Project-scoped GET /api/v1/overview?projectId=... isolates sibling projects & populates scope + globalCounts
+    const cliProjOverview = await readJson<DashboardOverview>(
+      await adminSession.request(
+        `/api/v1/overview?organizationId=${orgB.id}&projectId=${cliCreatedProj.id}`,
+      ),
+    );
+    expect(cliProjOverview.scope).toEqual({
+      organizationId: orgB.id,
+      projectId: cliCreatedProj.id,
+      projectName: 'CLI Created Project',
+    });
+    expect(cliProjOverview.counts.organizations).toBe(1);
+    expect(cliProjOverview.counts.projects).toBe(1);
+    expect(cliProjOverview.counts.secrets).toBe(0);
+    expect(cliProjOverview.counts.routes).toBe(0);
+    expect(cliProjOverview.traffic24h.totalRequests).toBe(0);
+    expect(cliProjOverview.globalCounts).toBeDefined();
+    expect(cliProjOverview.globalCounts!.organizations).toBe(2);
+    expect(cliProjOverview.globalCounts!.projects).toBeGreaterThanOrEqual(3);
+    expect(cliProjOverview.globalCounts!.auditEntries).toBeGreaterThan(0);
+
+    const defaultProjOverview = await readJson<DashboardOverview>(
+      await adminSession.request(`/api/v1/overview?projectId=${defaultProjectId}`),
+    );
+    expect(defaultProjOverview.scope?.projectId).toBe(defaultProjectId);
+    expect(defaultProjOverview.scope?.organizationId).toBe(defaultOrganizationId);
+    expect(defaultProjOverview.counts.secrets).toBeGreaterThanOrEqual(1);
+    expect(defaultProjOverview.traffic24h.totalRequests).toBeGreaterThanOrEqual(1);
+
     const patchViaHeader = await bundle.app.request(`/api/v1/organizations/${orgB.id}`, {
       method: 'PATCH',
       headers: {
@@ -2382,6 +2414,12 @@ describe('Keyveil Server — End-to-End Security & Integration Suite', () => {
       bundle.app.request(`/api/v1/grants?projectId=${defaultProjectId}`, {
         headers: { authorization: `Bearer ${scopedOp.token}` },
       }),
+      bundle.app.request(`/api/v1/overview?projectId=${defaultProjectId}`, {
+        headers: { authorization: `Bearer ${scopedOp.token}` },
+      }),
+      bundle.app.request(`/api/v1/overview?organizationId=${orgA.id}`, {
+        headers: { authorization: `Bearer ${scopedOp.token}` },
+      }),
       bundle.app.request(`/api/v1/secrets/${openaiSecret.id}`, {
         headers: { authorization: `Bearer ${scopedOp.token}` },
       }),
@@ -2440,6 +2478,21 @@ describe('Keyveil Server — End-to-End Security & Integration Suite', () => {
       expect(res.status).toBe(403);
       expect((await readJson(res)).code).toBe('ORG_SCOPE_FORBIDDEN');
     }
+
+    // Scoped token CAN access overview for projects inside its allowed org (with globalCounts scoped to orgB)
+    const scopedOverviewRes = await bundle.app.request(
+      `/api/v1/overview?projectId=${cliCreatedProj.id}`,
+      { headers: { authorization: `Bearer ${scopedOp.token}` } },
+    );
+    expect(scopedOverviewRes.status).toBe(200);
+    const scopedOverview = await readJson<DashboardOverview>(scopedOverviewRes);
+    expect(scopedOverview.scope).toEqual({
+      organizationId: orgB.id,
+      projectId: cliCreatedProj.id,
+      projectName: 'CLI Created Project',
+    });
+    expect(scopedOverview.globalCounts?.organizations).toBe(1);
+    expect(scopedOverview.globalCounts?.projects).toBe(2);
 
     // Scoped token CAN mint a token with a valid subset of its allowedOrgIds
     const subTokenRes = await bundle.app.request('/api/v1/operator-tokens', {

@@ -386,8 +386,14 @@ class KeyveilApiClient {
   };
 
   overview = {
-    get: (organizationId?: string): Promise<DashboardOverview> => {
-      const qs = this.buildQuery({ organizationId });
+    get: (
+      filter?: string | { organizationId?: string; projectId?: string },
+    ): Promise<DashboardOverview> => {
+      const params =
+        typeof filter === 'string'
+          ? { organizationId: filter }
+          : (filter ?? {});
+      const qs = this.buildQuery(params);
       return this.request<DashboardOverview>(`/api/v1/overview${qs}`);
     },
   };

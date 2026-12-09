@@ -19,9 +19,11 @@ import {
   Check,
   CheckSquare,
   ChevronDown,
+  ChevronUp,
   FolderGit2,
   FolderPlus,
   GitBranch,
+  Globe,
   KeyRound,
   LogOut,
   Menu,
@@ -54,6 +56,17 @@ export type NavSection =
   | 'migrations'
   | 'settings';
 
+export interface SidebarNavCounts {
+  secrets?: number;
+  routes?: number;
+  agents?: number;
+  activeGrants?: number;
+  migrationApps?: number;
+  globalApprovals?: number;
+  globalAuditEntries?: number;
+  globalWebhooks?: number;
+}
+
 interface AppShellProps {
   activeNav: NavSection;
   onSelectNav: (nav: NavSection) => void;
@@ -70,6 +83,7 @@ interface AppShellProps {
   onSelectEnv: (env: string) => void;
   pendingApprovalsCount: number;
   degradedSecretsCount: number;
+  navCounts?: SidebarNavCounts;
   theme: ThemeMode;
   onToggleTheme: () => void;
   onToggleKillSwitch: (nextState: boolean) => Promise<void>;
@@ -88,21 +102,31 @@ interface AppShellProps {
   children: ReactNode;
 }
 
-const NAV_ITEMS: Array<{
+const PROJECT_NAV_ITEMS: Array<{
   id: NavSection;
   label: string;
   icon: typeof Activity;
-  group: 'core' | 'governance' | 'ops';
 }> = [
-  { id: 'overview', label: 'Overview', icon: Activity, group: 'core' },
-  { id: 'secrets', label: 'Secrets Vault', icon: KeyRound, group: 'core' },
-  { id: 'routes', label: 'Routes & Policies', icon: GitBranch, group: 'core' },
-  { id: 'agents', label: 'Agents & Tokens', icon: Bot, group: 'core' },
-  { id: 'approvals', label: 'Approvals', icon: CheckSquare, group: 'governance' },
-  { id: 'audit', label: 'Audit & Webhooks', icon: ScrollText, group: 'governance' },
-  { id: 'migrations', label: 'Migration Planner', icon: FolderGit2, group: 'ops' },
-  { id: 'settings', label: 'Settings & RBAC', icon: Settings, group: 'ops' },
+  { id: 'overview', label: 'Overview', icon: Activity },
+  { id: 'secrets', label: 'Secrets Vault', icon: KeyRound },
+  { id: 'routes', label: 'Routes & Policies', icon: GitBranch },
+  { id: 'agents', label: 'Agents & Tokens', icon: Bot },
+  { id: 'migrations', label: 'Migration Planner', icon: FolderGit2 },
 ];
+
+const GLOBAL_NAV_META: Array<{
+  id: NavSection;
+  label: string;
+  icon: typeof Activity;
+}> = [
+  { id: 'approvals', label: 'Approvals', icon: CheckSquare },
+  { id: 'audit', label: 'Audit & Webhooks', icon: ScrollText },
+  { id: 'settings', label: 'Settings & RBAC', icon: Settings },
+];
+
+const ALL_NAV_ITEMS = [...PROJECT_NAV_ITEMS, ...GLOBAL_NAV_META];
+
+const GLOBAL_NAV_SET = new Set<NavSection>(['approvals', 'audit', 'settings']);
 
 interface OrgAccent {
   accent: string;
@@ -188,19 +212,25 @@ function extractHostLabel(url: string): string {
   }
 }
 
+function formatCompactBadge(count: number, cap = 99): string {
+  return count > cap ? `${cap}+` : String(count);
+}
+
 function getEnvPalette(env: string): {
   color: string;
   soft: string;
   border: string;
   glow?: string;
+  isProd?: boolean;
 } {
   const lower = env.toLowerCase();
   if (lower === 'prod' || lower === 'production') {
     return {
-      color: 'var(--kv-crimson)',
-      soft: 'var(--kv-crimson-soft)',
-      border: 'var(--kv-crimson-border)',
-      glow: '0 0 12px rgba(239, 68, 68, 0.14)',
+      color: 'var(--kv-emerald)',
+      soft: 'var(--kv-emerald-soft)',
+      border: 'var(--kv-emerald-border)',
+      glow: '0 0 12px rgba(16, 185, 129, 0.22)',
+      isProd: true,
     };
   }
   if (lower === 'staging' || lower === 'stage') {
@@ -218,9 +248,9 @@ function getEnvPalette(env: string): {
     };
   }
   return {
-    color: 'var(--kv-emerald)',
-    soft: 'var(--kv-emerald-soft)',
-    border: 'var(--kv-emerald-border)',
+    color: 'var(--kv-violet)',
+    soft: 'var(--kv-violet-soft)',
+    border: 'var(--kv-violet-border)',
   };
 }
 
@@ -247,6 +277,7 @@ export function AppShell({
   onSelectEnv,
   pendingApprovalsCount,
   degradedSecretsCount,
+  navCounts,
   theme,
   onToggleTheme,
   onToggleKillSwitch,
@@ -281,6 +312,7 @@ export function AppShell({
 
   const isKillOn = Boolean(system?.globalKillSwitch);
   const isAdmin = user.role === 'admin';
+  const isGlobalView = GLOBAL_NAV_SET.has(activeNav);
 
   const activeOrgIndex = Math.max(
     0,
@@ -294,7 +326,7 @@ export function AppShell({
     ? activeProject.environments
     : ['dev', 'staging', 'prod'];
 
-  const activeNavMeta = NAV_ITEMS.find((i) => i.id === activeNav) ?? NAV_ITEMS[0];
+  const activeNavMeta = ALL_NAV_ITEMS.find((i) => i.id === activeNav) ?? ALL_NAV_ITEMS[0];
   const envPalette = getEnvPalette(selectedEnv);
   const userInitials = getUserInitials(user.name, user.email);
 
@@ -306,6 +338,12 @@ export function AppShell({
       ? window.location.host
       : 'keyveil';
 
+  const brandServerSubtitle = isDesktop
+    ? activeDesktopProfile
+      ? `${activeDesktopProfile.name} · ${activeHostLabel}`
+      : 'Not connected'
+    : activeHostLabel;
+
   const projectCountByOrg = useMemo(() => {
     const counts = new Map<string, number>();
     const source = allProjects ?? projects;
@@ -314,6 +352,13 @@ export function AppShell({
     }
     return counts;
   }, [allProjects, projects]);
+
+  const activeOrgProjCount = activeOrg
+    ? (projectCountByOrg.get(activeOrg.id) ?? projects.length)
+    : projects.length;
+
+  const globalApprovalsCount = navCounts?.globalApprovals ?? pendingApprovalsCount;
+  const globalAuditCount = navCounts?.globalAuditEntries ?? 0;
 
   const filteredProjects = useMemo(() => {
     const q = projectSearch.trim().toLowerCase();
@@ -345,6 +390,13 @@ export function AppShell({
       }
     }
   }, [openMenu, projects.length]);
+
+  // Clear floating rail tooltip whenever drawer closes
+  useEffect(() => {
+    if (!drawerOpen) {
+      setTooltip(null);
+    }
+  }, [drawerOpen]);
 
   // Close popovers & drawer on outside click or Escape
   useEffect(() => {
@@ -461,76 +513,78 @@ export function AppShell({
     }
   };
 
-  const renderNavGroup = (group: 'core' | 'governance' | 'ops', title: string) => {
-    const items = NAV_ITEMS.filter((i) => i.group === group);
-    return (
-      <div>
-        <div
-          className="px-2.5 pb-1 text-[9.5px] font-mono font-semibold uppercase tracking-[0.14em]"
-          style={{ color: 'var(--kv-text-muted)' }}
-        >
-          {title}
-        </div>
-        <div className="space-y-0.5">
-          {items.map((item) => {
-            const Icon = item.icon;
-            const active = activeNav === item.id;
-            const badge =
-              item.id === 'approvals' && pendingApprovalsCount > 0
-                ? { count: pendingApprovalsCount, tone: 'amber' as const }
-                : item.id === 'secrets' && degradedSecretsCount > 0
-                  ? { count: degradedSecretsCount, tone: 'crimson' as const }
-                  : null;
+  const navigateTo = (section: NavSection) => {
+    hideRailTooltip();
+    onSelectNav(section);
+    setDrawerOpen(false);
+    setOpenMenu('none');
+  };
 
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  onSelectNav(item.id);
-                  setDrawerOpen(false);
-                  setOpenMenu('none');
-                }}
-                className="w-full flex items-center justify-between gap-2 px-2.5 py-[7px] rounded-lg text-[13px] transition-all text-left"
-                style={{
-                  backgroundColor: active ? 'var(--kv-emerald-soft)' : 'transparent',
-                  color: active ? 'var(--kv-emerald)' : 'var(--kv-text-secondary)',
-                  fontWeight: active ? 600 : 500,
-                  border: active
-                    ? '1px solid var(--kv-emerald-border)'
-                    : '1px solid transparent',
-                }}
-              >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <Icon className="h-[15px] w-[15px] shrink-0" />
-                  <span className="truncate">{item.label}</span>
-                </span>
-                {badge && (
-                  <span
-                    className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold kv-tabular leading-none shrink-0"
-                    style={{
-                      backgroundColor:
-                        badge.tone === 'amber'
-                          ? 'var(--kv-amber-soft)'
-                          : 'var(--kv-crimson-soft)',
-                      border: `1px solid ${
-                        badge.tone === 'amber'
-                          ? 'var(--kv-amber-border)'
-                          : 'var(--kv-crimson-border)'
-                      }`,
-                      color:
-                        badge.tone === 'amber' ? 'var(--kv-amber)' : 'var(--kv-crimson)',
-                    }}
-                  >
-                    {badge.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
+  const getProjectNavBadge = (
+    id: NavSection,
+  ): { count: number; tone: 'neutral' | 'crimson'; title: string } | null => {
+    if (id === 'secrets') {
+      const secretsTotal = navCounts?.secrets ?? 0;
+      if (degradedSecretsCount > 0) {
+        const displayCount = secretsTotal > 0 ? secretsTotal : degradedSecretsCount;
+        return {
+          count: displayCount,
+          tone: 'crimson',
+          title:
+            secretsTotal > 0
+              ? `${secretsTotal} secrets · ${degradedSecretsCount} degraded or expired`
+              : `${degradedSecretsCount} degraded or expired secrets`,
+        };
+      }
+      if (secretsTotal > 0) {
+        return {
+          count: secretsTotal,
+          tone: 'neutral',
+          title: `${secretsTotal} ${secretsTotal === 1 ? 'secret' : 'secrets'} in project`,
+        };
+      }
+      return null;
+    }
+
+    if (id === 'routes') {
+      const count = navCounts?.routes ?? 0;
+      if (count > 0) {
+        return {
+          count,
+          tone: 'neutral',
+          title: `${count} proxy ${count === 1 ? 'route' : 'routes'}`,
+        };
+      }
+      return null;
+    }
+
+    if (id === 'agents') {
+      const agentsCount = navCounts?.agents ?? 0;
+      const grantsCount = navCounts?.activeGrants ?? 0;
+      const displayCount = grantsCount || agentsCount;
+      if (displayCount > 0) {
+        return {
+          count: displayCount,
+          tone: 'neutral',
+          title: `${agentsCount} agents · ${grantsCount} active tokens`,
+        };
+      }
+      return null;
+    }
+
+    if (id === 'migrations') {
+      const count = navCounts?.migrationApps ?? 0;
+      if (count > 0) {
+        return {
+          count,
+          tone: 'neutral',
+          title: `${count} migration ${count === 1 ? 'app' : 'apps'}`,
+        };
+      }
+      return null;
+    }
+
+    return null;
   };
 
   return (
@@ -579,53 +633,94 @@ export function AppShell({
         />
 
         {/* =================================================================
-            1. Far-Left Slim Organization Rail (56px)
+            Unified 3-Band Dual-Rail Sidebar (280px = 56px | 224px)
            ================================================================= */}
-        <aside className="kv-org-rail" aria-label="Organizations and system">
-          {/* macOS Overlay traffic lights clearance strip */}
-          {isDesktop && !isKillOn && (
-            <div data-tauri-drag-region className="h-7 w-full shrink-0 select-none" />
-          )}
+        <aside className="kv-dual-sidebar" aria-label="Keyveil workspace navigation">
+          {/* ===============================================================
+              BAND 1: Full-Width App Branding & Server Header (280px)
+             =============================================================== */}
+          <div ref={serverWrapRef} className="kv-sidebar-top">
+            {/* macOS Overlay traffic lights full-width clearance bar (zero vertical divider!) */}
+            {isDesktop && !isKillOn && (
+              <div data-tauri-drag-region className="h-8 w-full shrink-0 select-none" />
+            )}
 
-          {/* Brand Shield + Server Status Popover */}
-          <div ref={serverWrapRef} className="relative flex flex-col items-center shrink-0">
             <button
               type="button"
-              className="kv-rail-brand-btn"
+              className="kv-brand-bar"
               onClick={() => toggleMenu('server')}
-              onMouseEnter={(e) =>
-                showRailTooltip(
-                  e.currentTarget,
-                  isDesktop && activeDesktopProfile
-                    ? activeDesktopProfile.name
-                    : 'Keyveil Vault',
-                  `${activeHostLabel} · v${system?.version ?? '1.0'}`,
-                )
-              }
-              onMouseLeave={hideRailTooltip}
               aria-expanded={openMenu === 'server'}
               aria-haspopup="menu"
-              aria-label={`Keyveil Server (${activeHostLabel})`}
+              aria-label={`Keyveil Server (${brandServerSubtitle})`}
             >
-              <KeyveilLogo size={28} />
-              <span
-                className="absolute right-0.5 bottom-0.5 h-2.5 w-2.5 rounded-full"
+              {/* Left: Shield + Live Status Dot */}
+              <span className="relative shrink-0 inline-flex items-center justify-center">
+                <span className="kv-brand-shield-glow inline-flex items-center justify-center">
+                  <KeyveilLogo size={26} />
+                </span>
+                <span className="absolute -right-0.5 -bottom-0.5 inline-flex">
+                  <span
+                    className={`h-2.5 w-2.5 rounded-full block ${
+                      isKillOn ? '' : 'kv-live-radar'
+                    }`}
+                    style={{
+                      backgroundColor: isKillOn ? 'var(--kv-crimson)' : 'var(--kv-emerald)',
+                      border: '2px solid var(--kv-surface)',
+                      boxShadow: isKillOn
+                        ? '0 0 8px rgba(239, 68, 68, 0.8)'
+                        : '0 0 8px rgba(16, 185, 129, 0.7)',
+                    }}
+                  />
+                </span>
+              </span>
+
+              {/* Center: KEYVEIL + version badge / Active Server Subtitle */}
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 leading-none">
+                  <span
+                    className="text-[12.5px] font-bold tracking-[0.06em]"
+                    style={{ color: 'var(--kv-text)' }}
+                  >
+                    KEYVEIL
+                  </span>
+                  <span
+                    className="text-[9.5px] font-mono font-semibold px-1.5 py-[2px] rounded leading-none"
+                    style={{
+                      backgroundColor: 'var(--kv-surface-raised)',
+                      border: '1px solid var(--kv-border-strong)',
+                      color: 'var(--kv-cyan)',
+                    }}
+                  >
+                    v{system?.version ?? '1.0'}
+                  </span>
+                </span>
+                <span
+                  className="block text-[10.5px] font-mono truncate mt-1 leading-tight"
+                  style={{ color: 'var(--kv-text-muted)' }}
+                  title={brandServerSubtitle}
+                >
+                  {brandServerSubtitle}
+                </span>
+              </span>
+
+              {/* Right: Rotating Chevron */}
+              <ChevronDown
+                className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+                  openMenu === 'server' ? 'rotate-180' : ''
+                }`}
                 style={{
-                  backgroundColor: isKillOn ? 'var(--kv-crimson)' : 'var(--kv-emerald)',
-                  border: '2px solid var(--kv-rail-bg)',
-                  boxShadow: isKillOn
-                    ? '0 0 8px rgba(239, 68, 68, 0.8)'
-                    : '0 0 8px rgba(16, 185, 129, 0.7)',
+                  color:
+                    openMenu === 'server' ? 'var(--kv-emerald)' : 'var(--kv-text-muted)',
                 }}
               />
             </button>
 
+            {/* Server Switcher / Status Popover (full 260px width downward) */}
             {openMenu === 'server' && (
               <div
                 role="menu"
-                className="kv-modal-in fixed left-[64px] z-[95] w-[268px] rounded-xl border overflow-hidden"
+                className="kv-modal-in absolute left-[10px] right-[10px] top-[calc(100%+6px)] z-[95] rounded-xl border overflow-hidden"
                 style={{
-                  top: isDesktop && !isKillOn ? '42px' : isKillOn ? '54px' : '10px',
                   backgroundColor: 'var(--kv-surface)',
                   borderColor: 'var(--kv-border-strong)',
                   boxShadow: 'var(--kv-popover-shadow)',
@@ -697,11 +792,13 @@ export function AppShell({
                             setOpenMenu('none');
                             if (!isActive) onSwitchDesktopProfile?.(prof);
                           }}
-                          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left transition-colors"
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left ${
+                            isActive ? '' : 'kv-menu-item'
+                          }`}
                           style={{
                             backgroundColor: isActive
                               ? 'var(--kv-emerald-soft)'
-                              : 'transparent',
+                              : undefined,
                             color: isActive ? 'var(--kv-emerald)' : 'var(--kv-text)',
                           }}
                         >
@@ -730,7 +827,7 @@ export function AppShell({
                         setDrawerOpen(false);
                         onOpenDesktopConnections?.();
                       }}
-                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors"
+                      className="kv-menu-item w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium"
                       style={{ color: 'var(--kv-cyan)' }}
                     >
                       <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
@@ -739,20 +836,20 @@ export function AppShell({
                   </div>
                 ) : (
                   <div className="p-3 space-y-2 text-[11.5px]">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span style={{ color: 'var(--kv-text-secondary)' }}>Control Plane</span>
-                      <span className="font-mono" style={{ color: 'var(--kv-text)' }}>
+                      <span className="font-mono truncate" style={{ color: 'var(--kv-text)' }}>
                         {activeHostLabel}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span style={{ color: 'var(--kv-text-secondary)' }}>KEK Ring</span>
                       <span className="font-mono" style={{ color: 'var(--kv-cyan)' }}>
                         {system?.activeMasterKeyVersion ?? 'v1'} (
                         {system?.masterKeyVersions.length ?? 1})
                       </span>
                     </div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span style={{ color: 'var(--kv-text-secondary)' }}>Live Stream</span>
                       <span
                         className="font-mono uppercase"
@@ -774,11 +871,8 @@ export function AppShell({
                     >
                       <button
                         type="button"
-                        onClick={() => {
-                          setOpenMenu('none');
-                          onSelectNav('overview');
-                        }}
-                        className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium transition-colors hover:bg-white/5"
+                        onClick={() => navigateTo('overview')}
+                        className="kv-menu-item w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium"
                         style={{ color: 'var(--kv-emerald)' }}
                       >
                         <Activity className="h-3.5 w-3.5" />
@@ -791,257 +885,906 @@ export function AppShell({
             )}
           </div>
 
-          {/* Rail Divider */}
-          <div
-            className="w-6 h-px my-2.5 shrink-0"
-            style={{ backgroundColor: 'var(--kv-border)' }}
-          />
+          {/* ===============================================================
+              BAND 2: Split 56px First Pane (Orgs + Global Menus) | 224px Second Pane
+             =============================================================== */}
+          <div className="flex-1 min-h-0 flex relative">
+            {/* Left First Pane (56px): Orgs (top) + Global Tools (pinned bottom) */}
+            <div className="kv-org-rail" aria-label="Organizations and global controls">
+              {/* Top (scrollable): 1-Click Organization Tiles */}
+              <div className="kv-org-rail-list flex-1 min-h-0 w-full overflow-y-auto flex flex-col items-center gap-2 py-2.5">
+                {organizations.map((org, idx) => {
+                  const active = org.id === (activeOrg?.id ?? selectedOrgId);
+                  const palette = getOrgAccent(idx);
+                  const projCount = projectCountByOrg.get(org.id) ?? 0;
+                  const tileStyle = {
+                    '--org-accent': palette.accent,
+                    '--org-accent-soft': palette.soft,
+                    '--org-accent-border': palette.border,
+                    '--org-accent-glow': palette.glow,
+                  } as CSSProperties;
 
-          {/* 1-Click Organization Tiles */}
-          <div className="kv-org-rail-list flex-1 min-h-0 w-full overflow-y-auto flex flex-col items-center gap-2 py-0.5">
-            {organizations.map((org, idx) => {
-              const active = org.id === (activeOrg?.id ?? selectedOrgId);
-              const palette = getOrgAccent(idx);
-              const projCount = projectCountByOrg.get(org.id) ?? 0;
-              const tileStyle = {
-                '--org-accent': palette.accent,
-                '--org-accent-soft': palette.soft,
-                '--org-accent-border': palette.border,
-                '--org-accent-glow': palette.glow,
-              } as CSSProperties;
+                  return (
+                    <div
+                      key={org.id}
+                      className={`kv-org-tile-wrap ${active ? 'is-active' : ''}`}
+                      style={tileStyle}
+                    >
+                      <span className="kv-org-pill-bar" aria-hidden="true" />
+                      <button
+                        type="button"
+                        className={`kv-org-tile ${active ? 'kv-org-tile-snake' : ''}`}
+                        onClick={() => {
+                          hideRailTooltip();
+                          setOpenMenu('none');
+                          onSelectOrg(org.id);
+                        }}
+                        onMouseEnter={(e) =>
+                          showRailTooltip(
+                            e.currentTarget,
+                            org.name,
+                            `${projCount} ${projCount === 1 ? 'project' : 'projects'} · ${org.slug}`,
+                            idx < 9 ? `⌥${idx + 1}` : undefined,
+                          )
+                        }
+                        onMouseLeave={hideRailTooltip}
+                        onFocus={(e) =>
+                          showRailTooltip(
+                            e.currentTarget,
+                            org.name,
+                            `${projCount} ${projCount === 1 ? 'project' : 'projects'} · ${org.slug}`,
+                            idx < 9 ? `⌥${idx + 1}` : undefined,
+                          )
+                        }
+                        onBlur={hideRailTooltip}
+                        aria-label={`Switch organization to ${org.name}`}
+                        aria-pressed={active}
+                      >
+                        {getOrgMonogram(org.name)}
+                      </button>
+                    </div>
+                  );
+                })}
 
-              return (
-                <div
-                  key={org.id}
-                  className={`kv-org-tile-wrap ${active ? 'is-active' : ''}`}
-                  style={tileStyle}
-                >
-                  <span className="kv-org-pill-bar" aria-hidden="true" />
+                {/* Add Organization (+) */}
+                {isAdmin && onCreateOrganization && (
                   <button
                     type="button"
-                    className="kv-org-tile"
+                    className="kv-org-add-btn mt-0.5 shrink-0"
                     onClick={() => {
                       hideRailTooltip();
                       setOpenMenu('none');
-                      onSelectOrg(org.id);
+                      onCreateOrganization();
                     }}
                     onMouseEnter={(e) =>
                       showRailTooltip(
                         e.currentTarget,
-                        org.name,
-                        `${projCount} ${projCount === 1 ? 'project' : 'projects'} · ${org.slug}`,
-                        idx < 9 ? `⌥${idx + 1}` : undefined,
+                        'New Organization',
+                        'Create tenant namespace',
                       )
                     }
                     onMouseLeave={hideRailTooltip}
                     onFocus={(e) =>
                       showRailTooltip(
                         e.currentTarget,
-                        org.name,
-                        `${projCount} ${projCount === 1 ? 'project' : 'projects'} · ${org.slug}`,
-                        idx < 9 ? `⌥${idx + 1}` : undefined,
+                        'New Organization',
+                        'Create tenant namespace',
                       )
                     }
                     onBlur={hideRailTooltip}
-                    aria-label={`Switch organization to ${org.name}`}
-                    aria-pressed={active}
+                    aria-label="Create new organization"
                   >
-                    {getOrgMonogram(org.name)}
+                    <Plus className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+
+              {/* Bottom (pinned): Global Vault Menus + Theme Toggle */}
+              <div className="w-full flex flex-col items-center gap-1.5 pt-2 pb-2.5 shrink-0">
+                <div
+                  className="w-6 h-px mb-1 shrink-0"
+                  style={{ backgroundColor: 'var(--kv-border)' }}
+                />
+
+                {/* Global: Approvals */}
+                <div
+                  className={`kv-rail-tool-wrap ${
+                    activeNav === 'approvals' ? 'is-active' : ''
+                  }`}
+                >
+                  <span className="kv-rail-tool-bar" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className={`kv-rail-tool-btn ${
+                      activeNav === 'approvals' ? 'is-active' : ''
+                    }`}
+                    onClick={() => navigateTo('approvals')}
+                    onMouseEnter={(e) =>
+                      showRailTooltip(
+                        e.currentTarget,
+                        'Approvals',
+                        globalApprovalsCount > 0
+                          ? `${globalApprovalsCount} pending`
+                          : 'HITL approval queue',
+                      )
+                    }
+                    onMouseLeave={hideRailTooltip}
+                    onFocus={(e) =>
+                      showRailTooltip(
+                        e.currentTarget,
+                        'Approvals',
+                        globalApprovalsCount > 0
+                          ? `${globalApprovalsCount} pending`
+                          : 'HITL approval queue',
+                      )
+                    }
+                    onBlur={hideRailTooltip}
+                    aria-label={
+                      globalApprovalsCount > 0
+                        ? `Approvals (${globalApprovalsCount} pending)`
+                        : 'Approvals'
+                    }
+                    aria-current={activeNav === 'approvals' ? 'page' : undefined}
+                  >
+                    <CheckSquare className="h-[17px] w-[17px]" />
+                    {globalApprovalsCount > 0 && (
+                      <span
+                        className="kv-rail-tool-badge kv-badge-pop"
+                        style={{
+                          backgroundColor: 'var(--kv-amber)',
+                          color: '#090b10',
+                        }}
+                      >
+                        {formatCompactBadge(globalApprovalsCount, 99)}
+                      </span>
+                    )}
                   </button>
                 </div>
-              );
-            })}
 
-            {/* Add Organization (+) */}
-            {isAdmin && onCreateOrganization && (
-              <button
-                type="button"
-                className="kv-org-add-btn mt-0.5 shrink-0"
-                onClick={() => {
-                  hideRailTooltip();
-                  setOpenMenu('none');
-                  onCreateOrganization();
-                }}
-                onMouseEnter={(e) =>
-                  showRailTooltip(e.currentTarget, 'New Organization', 'Create tenant namespace')
+                {/* Global: Audit & Webhooks */}
+                <div
+                  className={`kv-rail-tool-wrap ${activeNav === 'audit' ? 'is-active' : ''}`}
+                >
+                  <span className="kv-rail-tool-bar" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className={`kv-rail-tool-btn ${
+                      activeNav === 'audit' ? 'is-active' : ''
+                    }`}
+                    onClick={() => navigateTo('audit')}
+                    onMouseEnter={(e) =>
+                      showRailTooltip(
+                        e.currentTarget,
+                        'Audit & Webhooks',
+                        globalAuditCount > 0
+                          ? `${globalAuditCount.toLocaleString()} events`
+                          : 'Global audit log & webhooks',
+                      )
+                    }
+                    onMouseLeave={hideRailTooltip}
+                    onFocus={(e) =>
+                      showRailTooltip(
+                        e.currentTarget,
+                        'Audit & Webhooks',
+                        globalAuditCount > 0
+                          ? `${globalAuditCount.toLocaleString()} events`
+                          : 'Global audit log & webhooks',
+                      )
+                    }
+                    onBlur={hideRailTooltip}
+                    aria-label="Audit & Webhooks"
+                    aria-current={activeNav === 'audit' ? 'page' : undefined}
+                  >
+                    <ScrollText className="h-[17px] w-[17px]" />
+                    {globalAuditCount > 0 && (
+                      <span
+                        className="kv-rail-tool-badge kv-badge-pop"
+                        style={{
+                          backgroundColor:
+                            activeNav === 'audit'
+                              ? 'var(--kv-emerald)'
+                              : 'var(--kv-surface-raised)',
+                          border:
+                            activeNav === 'audit'
+                              ? '1px solid var(--kv-emerald)'
+                              : '1px solid var(--kv-border-strong)',
+                          color:
+                            activeNav === 'audit' ? '#04140d' : 'var(--kv-text-secondary)',
+                        }}
+                      >
+                        {formatCompactBadge(globalAuditCount, 99)}
+                      </span>
+                    )}
+                  </button>
+                </div>
+
+                {/* Global: Settings & RBAC */}
+                <div
+                  className={`kv-rail-tool-wrap ${
+                    activeNav === 'settings' ? 'is-active' : ''
+                  }`}
+                >
+                  <span className="kv-rail-tool-bar" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className={`kv-rail-tool-btn ${
+                      activeNav === 'settings' ? 'is-active' : ''
+                    }`}
+                    onClick={() => navigateTo('settings')}
+                    onMouseEnter={(e) =>
+                      showRailTooltip(
+                        e.currentTarget,
+                        'Settings & RBAC',
+                        'Global users & tokens',
+                      )
+                    }
+                    onMouseLeave={hideRailTooltip}
+                    onFocus={(e) =>
+                      showRailTooltip(
+                        e.currentTarget,
+                        'Settings & RBAC',
+                        'Global users & tokens',
+                      )
+                    }
+                    onBlur={hideRailTooltip}
+                    aria-label="Settings & RBAC"
+                    aria-current={activeNav === 'settings' ? 'page' : undefined}
+                  >
+                    <Settings className="h-[17px] w-[17px]" />
+                  </button>
+                </div>
+
+                {/* Global: Theme Toggle */}
+                <div className="kv-rail-tool-wrap">
+                  <button
+                    type="button"
+                    className="kv-rail-tool-btn"
+                    onClick={onToggleTheme}
+                    onMouseEnter={(e) =>
+                      showRailTooltip(
+                        e.currentTarget,
+                        theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Obsidian Dark',
+                        theme === 'dark' ? 'Theme · Obsidian Dark' : 'Theme · Crisp Light',
+                      )
+                    }
+                    onMouseLeave={hideRailTooltip}
+                    onFocus={(e) =>
+                      showRailTooltip(
+                        e.currentTarget,
+                        theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Obsidian Dark',
+                        theme === 'dark' ? 'Theme · Obsidian Dark' : 'Theme · Crisp Light',
+                      )
+                    }
+                    onBlur={hideRailTooltip}
+                    aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+                  >
+                    {theme === 'dark' ? (
+                      <Sun className="h-[17px] w-[17px]" />
+                    ) : (
+                      <Moon className="h-[17px] w-[17px]" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Second Pane (224px): Rich Org Heading + Project Scope + Project Nav */}
+            <div className="kv-project-pane" aria-label="Project scope and navigation">
+              {/* Req #7: Rich Organization Heading Card */}
+              <div
+                className="kv-org-heading-card px-3 pt-3 pb-2.5 border-b shrink-0"
+                style={
+                  {
+                    '--active-org-accent': activeOrgAccent.accent,
+                    '--active-org-soft': activeOrgAccent.soft,
+                    '--active-org-border': activeOrgAccent.border,
+                    '--active-org-glow': activeOrgAccent.glow,
+                    borderColor: 'var(--kv-border)',
+                  } as CSSProperties
                 }
-                onMouseLeave={hideRailTooltip}
-                aria-label="Create new organization"
               >
-                <Plus className="h-4 w-4" />
-              </button>
-            )}
+                {/* Row 1: Org accent square + bold name + shortcut chip + mobile close */}
+                <div className="flex items-center justify-between gap-1.5 min-h-[22px]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="h-2.5 w-2.5 rounded-[3px] shrink-0"
+                      style={{
+                        backgroundColor: activeOrgAccent.accent,
+                        boxShadow: `0 0 8px ${activeOrgAccent.glow}`,
+                      }}
+                    />
+                    <span
+                      className="text-[13.5px] font-bold tracking-tight truncate"
+                      style={{ color: 'var(--kv-text)' }}
+                      title={activeOrg?.name ?? 'Organization'}
+                    >
+                      {activeOrg?.name ?? 'Organization'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {activeOrg && activeOrgIndex < 9 && (
+                      <span
+                        className="text-[9.5px] font-mono font-semibold px-1.5 py-[1px] rounded border select-none"
+                        style={{
+                          backgroundColor: 'var(--kv-inset)',
+                          borderColor: 'var(--kv-border)',
+                          color: 'var(--kv-text-muted)',
+                        }}
+                        title={`Switch shortcut: Option+${activeOrgIndex + 1}`}
+                      >
+                        ⌥{activeOrgIndex + 1}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="kv-drawer-close-btn h-6 w-6 rounded-md border items-center justify-center shrink-0"
+                      style={{
+                        borderColor: 'var(--kv-border)',
+                        backgroundColor: 'var(--kv-inset)',
+                        color: 'var(--kv-text-muted)',
+                      }}
+                      onClick={() => setDrawerOpen(false)}
+                      aria-label="Close navigation drawer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Row 2: Crisp monospace metadata line */}
+                <div
+                  className="text-[10.5px] font-mono truncate mt-1"
+                  style={{ color: 'var(--kv-text-muted)' }}
+                  title={`${activeOrgProjCount} ${activeOrgProjCount === 1 ? 'project' : 'projects'}${activeOrg?.slug ? ` · ${activeOrg.slug}` : ''}`}
+                >
+                  {activeOrgProjCount}{' '}
+                  {activeOrgProjCount === 1 ? 'project' : 'projects'}
+                  {activeOrg?.slug ? ` · ${activeOrg.slug}` : ''}
+                </div>
+
+                {/* Optional Row 3: Single-line truncated description (if non-empty) */}
+                {activeOrg?.description?.trim() && (
+                  <div
+                    className="text-[11px] truncate mt-1 leading-snug"
+                    style={{ color: 'var(--kv-text-secondary)' }}
+                    title={activeOrg.description}
+                  >
+                    {activeOrg.description}
+                  </div>
+                )}
+              </div>
+
+              {/* Project Picker + Embedded Environment Segmented Control */}
+              <div
+                className="px-3 py-2.5 border-b flex flex-col gap-2 shrink-0"
+                style={{ borderColor: 'var(--kv-border)' }}
+              >
+                {/* Custom Project Picker */}
+                <div ref={projectWrapRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => toggleMenu('project')}
+                    aria-expanded={openMenu === 'project'}
+                    aria-haspopup="listbox"
+                    aria-label="Select active project"
+                    className="w-full rounded-[9px] px-2.5 py-[7px] border flex items-center justify-between gap-2 text-left transition-all"
+                    style={{
+                      backgroundColor: 'var(--kv-inset)',
+                      borderColor:
+                        openMenu === 'project'
+                          ? 'var(--kv-emerald)'
+                          : 'var(--kv-border-strong)',
+                      boxShadow:
+                        openMenu === 'project'
+                          ? '0 0 0 2px var(--kv-emerald-soft)'
+                          : undefined,
+                    }}
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span
+                        className="h-2 w-2 rounded-full shrink-0"
+                        style={{
+                          backgroundColor: activeProject
+                            ? 'var(--kv-emerald)'
+                            : 'var(--kv-text-muted)',
+                          boxShadow: activeProject
+                            ? '0 0 6px rgba(16, 185, 129, 0.5)'
+                            : undefined,
+                        }}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className="text-[12.5px] font-semibold truncate leading-tight"
+                          style={{ color: 'var(--kv-text)' }}
+                        >
+                          {activeProject?.name ?? 'No projects yet'}
+                        </div>
+                        <div
+                          className="text-[10px] font-mono truncate mt-0.5"
+                          style={{ color: 'var(--kv-text-muted)' }}
+                        >
+                          {activeProject
+                            ? `${activeProject.slug} · ${environments.length} envs`
+                            : 'Create a project'}
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                        openMenu === 'project' ? 'rotate-180' : ''
+                      }`}
+                      style={{
+                        color:
+                          openMenu === 'project'
+                            ? 'var(--kv-emerald)'
+                            : 'var(--kv-text-muted)',
+                      }}
+                    />
+                  </button>
+
+                  {openMenu === 'project' && (
+                    <div
+                      role="listbox"
+                      aria-label={`Projects in ${activeOrg?.name ?? 'Organization'}`}
+                      className="kv-modal-in absolute left-0 right-0 sm:-right-4 top-full mt-1.5 z-[80] rounded-xl border overflow-hidden"
+                      style={{
+                        backgroundColor: 'var(--kv-surface)',
+                        borderColor: 'var(--kv-border-strong)',
+                        boxShadow: 'var(--kv-popover-shadow)',
+                      }}
+                    >
+                      {projects.length > 4 && (
+                        <div
+                          className="p-2 border-b relative"
+                          style={{
+                            borderColor: 'var(--kv-border)',
+                            backgroundColor: 'var(--kv-canvas-subtle)',
+                          }}
+                        >
+                          <Search
+                            className="h-3.5 w-3.5 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                            style={{ color: 'var(--kv-text-muted)' }}
+                          />
+                          <input
+                            ref={projectSearchRef}
+                            type="text"
+                            value={projectSearch}
+                            onChange={(e) => setProjectSearch(e.target.value)}
+                            placeholder="Filter projects…"
+                            className="w-full rounded-lg border pl-7 pr-2.5 py-1 text-xs focus:outline-none"
+                            style={{
+                              backgroundColor: 'var(--kv-inset)',
+                              borderColor: 'var(--kv-border)',
+                              color: 'var(--kv-text)',
+                            }}
+                          />
+                        </div>
+                      )}
+
+                      <div
+                        className="px-2.5 pt-2 pb-1 text-[9.5px] font-mono font-semibold uppercase tracking-[0.12em] flex items-center justify-between"
+                        style={{ color: 'var(--kv-text-muted)' }}
+                      >
+                        <span>Projects</span>
+                        <span>{filteredProjects.length}</span>
+                      </div>
+
+                      <div className="max-h-[232px] overflow-y-auto px-1.5 pb-1.5 space-y-0.5">
+                        {filteredProjects.length === 0 ? (
+                          <div
+                            className="px-2.5 py-4 text-center text-xs"
+                            style={{ color: 'var(--kv-text-muted)' }}
+                          >
+                            {projects.length === 0
+                              ? 'No projects in this org'
+                              : 'No matching projects'}
+                          </div>
+                        ) : (
+                          filteredProjects.map((proj) => {
+                            const isSelected = proj.id === activeProject?.id;
+                            return (
+                              <button
+                                key={proj.id}
+                                type="button"
+                                role="option"
+                                aria-selected={isSelected}
+                                onClick={() => {
+                                  onSelectProject(proj.id);
+                                  setOpenMenu('none');
+                                  setDrawerOpen(false);
+                                }}
+                                className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-left ${
+                                  isSelected ? '' : 'kv-menu-item'
+                                }`}
+                                style={{
+                                  backgroundColor: isSelected
+                                    ? 'var(--kv-emerald-soft)'
+                                    : undefined,
+                                  border: isSelected
+                                    ? '1px solid var(--kv-emerald-border)'
+                                    : '1px solid transparent',
+                                }}
+                              >
+                                <div className="flex items-center gap-2 min-w-0 flex-1">
+                                  <span
+                                    className="h-1.5 w-1.5 rounded-full shrink-0"
+                                    style={{
+                                      backgroundColor: isSelected
+                                        ? 'var(--kv-emerald)'
+                                        : 'var(--kv-text-muted)',
+                                    }}
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div
+                                      className="text-xs font-semibold truncate"
+                                      style={{
+                                        color: isSelected
+                                          ? 'var(--kv-emerald)'
+                                          : 'var(--kv-text)',
+                                      }}
+                                    >
+                                      {proj.name}
+                                    </div>
+                                    <div
+                                      className="text-[10px] font-mono truncate"
+                                      style={{ color: 'var(--kv-text-muted)' }}
+                                    >
+                                      {proj.slug}
+                                    </div>
+                                  </div>
+                                </div>
+                                {isSelected && (
+                                  <Check
+                                    className="h-3.5 w-3.5 shrink-0"
+                                    style={{ color: 'var(--kv-emerald)' }}
+                                  />
+                                )}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+
+                      {isAdmin && onCreateProject && (
+                        <div
+                          className="p-1.5 border-t"
+                          style={{
+                            borderColor: 'var(--kv-border)',
+                            backgroundColor: 'var(--kv-canvas-subtle)',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenu('none');
+                              setDrawerOpen(false);
+                              onCreateProject();
+                            }}
+                            className="kv-menu-item w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold"
+                            style={{ color: 'var(--kv-cyan)' }}
+                          >
+                            <FolderPlus className="h-3.5 w-3.5 shrink-0" />
+                            <span>New Project</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Req #6: Embedded Environment Segmented Control (Emerald Green PROD!) */}
+                <div
+                  className="flex items-center gap-0.5 p-[3px] rounded-[9px] border"
+                  style={{
+                    backgroundColor: 'var(--kv-inset)',
+                    borderColor: 'var(--kv-border)',
+                  }}
+                  role="group"
+                  aria-label="Active Environment"
+                >
+                  {environments.map((env) => {
+                    const active = selectedEnv === env;
+                    const pal = getEnvPalette(env);
+                    return (
+                      <button
+                        key={env}
+                        type="button"
+                        onClick={() => onSelectEnv(env)}
+                        className={`relative overflow-hidden flex-auto px-1.5 py-[5px] rounded-[6px] font-mono text-[9.5px] font-bold uppercase tracking-[0.04em] flex items-center justify-center gap-1 transition-all whitespace-nowrap ${
+                          active && pal.isProd ? 'kv-env-prod-sheen' : ''
+                        }`}
+                        style={{
+                          backgroundColor: active ? pal.soft : 'transparent',
+                          border: active
+                            ? `1px solid ${pal.border}`
+                            : '1px solid transparent',
+                          color: active ? pal.color : 'var(--kv-text-muted)',
+                          boxShadow: active ? pal.glow : undefined,
+                        }}
+                        title={`Switch to ${env.toUpperCase()} environment`}
+                      >
+                        <span
+                          className="h-[5px] w-[5px] rounded-full shrink-0"
+                          style={{
+                            backgroundColor: pal.color,
+                            opacity: active ? 1 : 0.45,
+                          }}
+                        />
+                        <span>{env}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Req #2: Project-Scoped Navigation with Record Count Badges */}
+              <nav className="flex-1 min-h-0 overflow-y-auto px-2.5 py-3">
+                <div
+                  className="px-2.5 pb-1.5 text-[9.5px] font-mono font-semibold uppercase tracking-[0.14em]"
+                  style={{ color: 'var(--kv-text-muted)' }}
+                >
+                  Project
+                </div>
+                <div className="space-y-0.5">
+                  {PROJECT_NAV_ITEMS.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeNav === item.id;
+                    const badge = getProjectNavBadge(item.id);
+
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => navigateTo(item.id)}
+                        title={badge?.title}
+                        aria-current={active ? 'page' : undefined}
+                        className={`kv-nav-item kv-nav-item-motion w-full flex items-center justify-between gap-2 px-2.5 py-[7px] rounded-lg text-[13px] transition-all text-left ${
+                          active ? 'is-active' : ''
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon className="h-[15px] w-[15px] shrink-0" />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {badge && (
+                          <span
+                            className="kv-badge-pop px-1.5 py-[2px] rounded-full text-[10px] font-mono font-semibold kv-tabular leading-none shrink-0"
+                            style={
+                              badge.tone === 'crimson'
+                                ? {
+                                    backgroundColor: 'var(--kv-crimson-soft)',
+                                    border: '1px solid var(--kv-crimson-border)',
+                                    color: 'var(--kv-crimson)',
+                                  }
+                                : active
+                                  ? {
+                                      backgroundColor: 'var(--kv-emerald-soft)',
+                                      border: '1px solid var(--kv-emerald-border)',
+                                      color: 'var(--kv-emerald)',
+                                    }
+                                  : {
+                                      backgroundColor: 'var(--kv-surface-raised)',
+                                      border: '1px solid var(--kv-border)',
+                                      color: 'var(--kv-text-secondary)',
+                                    }
+                            }
+                          >
+                            {formatCompactBadge(badge.count, 999)}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </nav>
+            </div>
           </div>
 
-          {/* Rail Bottom: Theme Toggle + Account Avatar */}
-          <div className="flex flex-col items-center gap-2 pt-2 shrink-0">
+          {/* ===============================================================
+              BAND 3: Full-Width System Status + User Profile Footer (280px)
+             =============================================================== */}
+          <div ref={accountWrapRef} className="kv-sidebar-footer">
+            {/* Slim System Status Sub-Bar */}
             <div
-              className="w-6 h-px mb-0.5 shrink-0"
-              style={{ backgroundColor: 'var(--kv-border)' }}
-            />
+              className="px-3.5 py-1.5 border-t border-b flex items-center justify-between font-mono text-[10.5px]"
+              style={{
+                borderColor: 'var(--kv-border)',
+                backgroundColor: 'var(--kv-canvas-subtle)',
+              }}
+            >
+              <span
+                className="inline-flex items-center gap-1.5 font-semibold"
+                style={{ color: isKillOn ? 'var(--kv-crimson)' : 'var(--kv-emerald)' }}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${isKillOn ? '' : 'animate-pulse'}`}
+                  style={{ backgroundColor: 'currentColor' }}
+                />
+                {isKillOn ? 'HALTED' : 'ARMED'}
+              </span>
+              <span className="text-[10px]" style={{ color: 'var(--kv-text-muted)' }}>
+                KEK{' '}
+                <strong style={{ color: 'var(--kv-cyan)' }}>
+                  {system?.activeMasterKeyVersion ?? 'v1'} (
+                  {system?.masterKeyVersions.length ?? 1})
+                </strong>
+              </span>
+            </div>
+
+            {/* Full-Width Clickable User Account Row */}
             <button
               type="button"
-              className="kv-rail-icon-btn"
-              onClick={onToggleTheme}
-              onMouseEnter={(e) =>
-                showRailTooltip(
-                  e.currentTarget,
-                  theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Obsidian Dark',
-                )
-              }
-              onMouseLeave={hideRailTooltip}
-              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+              className="kv-account-bar"
+              onClick={() => toggleMenu('account')}
+              aria-expanded={openMenu === 'account'}
+              aria-haspopup="menu"
+              aria-label={`Account menu for ${user.name}`}
             >
-              {theme === 'dark' ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
-            </button>
-
-            <div ref={accountWrapRef} className="relative">
-              <button
-                type="button"
-                className="kv-avatar-btn"
-                onClick={() => toggleMenu('account')}
-                onMouseEnter={(e) =>
-                  showRailTooltip(
-                    e.currentTarget,
-                    user.name,
-                    `${user.role.toUpperCase()} · ${user.email}`,
-                  )
-                }
-                onMouseLeave={hideRailTooltip}
-                aria-expanded={openMenu === 'account'}
-                aria-haspopup="menu"
-                aria-label={`Account menu for ${user.name}`}
-              >
+              <span className="kv-user-avatar">
                 {userInitials}
                 <span
                   className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full"
                   style={{
                     backgroundColor: 'var(--kv-emerald)',
-                    border: '2px solid var(--kv-rail-bg)',
+                    border: '2px solid var(--kv-surface)',
                   }}
                 />
-              </button>
+              </span>
 
-              {openMenu === 'account' && (
-                <div
-                  role="menu"
-                  className="kv-modal-in fixed left-[64px] bottom-[10px] z-[95] w-[264px] rounded-xl border overflow-hidden"
+              <span className="min-w-0 flex-1">
+                <span
+                  className="block text-[12.5px] font-semibold truncate leading-tight"
+                  style={{ color: 'var(--kv-text)' }}
+                  title={user.name}
+                >
+                  {user.name}
+                </span>
+                <span
+                  className="block text-[10px] font-mono truncate mt-0.5 leading-tight"
+                  style={{ color: 'var(--kv-text-muted)' }}
+                  title={user.email}
+                >
+                  {user.email}
+                </span>
+              </span>
+
+              <span className="flex items-center gap-1 shrink-0">
+                <span className="scale-[0.9] origin-right inline-flex">
+                  <RoleBadge role={user.role} />
+                </span>
+                <ChevronUp
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+                    openMenu === 'account' ? 'rotate-180' : ''
+                  }`}
                   style={{
-                    backgroundColor: 'var(--kv-surface)',
-                    borderColor: 'var(--kv-border-strong)',
-                    boxShadow: 'var(--kv-popover-shadow)',
+                    color:
+                      openMenu === 'account' ? 'var(--kv-emerald)' : 'var(--kv-text-muted)',
+                  }}
+                />
+              </span>
+            </button>
+
+            {/* Account Popover (full 260px width upward) */}
+            {openMenu === 'account' && (
+              <div
+                role="menu"
+                className="kv-modal-in absolute left-[10px] right-[10px] bottom-[calc(100%+6px)] z-[95] rounded-xl border overflow-hidden"
+                style={{
+                  backgroundColor: 'var(--kv-surface)',
+                  borderColor: 'var(--kv-border-strong)',
+                  boxShadow: 'var(--kv-popover-shadow)',
+                }}
+              >
+                <div
+                  className="px-3.5 py-3 border-b flex items-center justify-between gap-2"
+                  style={{
+                    borderColor: 'var(--kv-border)',
+                    backgroundColor: 'var(--kv-canvas-subtle)',
                   }}
                 >
-                  <div
-                    className="px-3.5 py-3 border-b flex items-center justify-between gap-2"
-                    style={{
-                      borderColor: 'var(--kv-border)',
-                      backgroundColor: 'var(--kv-canvas-subtle)',
-                    }}
-                  >
-                    <div className="min-w-0">
-                      <div
-                        className="text-xs font-semibold truncate"
-                        style={{ color: 'var(--kv-text)' }}
-                      >
-                        {user.name}
-                      </div>
-                      <div
-                        className="text-[10.5px] font-mono truncate mt-0.5"
-                        style={{ color: 'var(--kv-text-muted)' }}
-                      >
-                        {user.email}
-                      </div>
-                    </div>
-                    <RoleBadge role={user.role} />
-                  </div>
-
-                  <div className="p-1.5 space-y-0.5">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setOpenMenu('none');
-                        setDrawerOpen(false);
-                        onSelectNav('settings');
-                      }}
-                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-colors hover:bg-white/5"
-                      style={{ color: 'var(--kv-text)' }}
-                    >
-                      <Settings className="h-3.5 w-3.5" style={{ color: 'var(--kv-text-muted)' }} />
-                      <span>Settings &amp; RBAC</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onToggleTheme();
-                        setOpenMenu('none');
-                      }}
-                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-colors hover:bg-white/5"
-                      style={{ color: 'var(--kv-text)' }}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        {theme === 'dark' ? (
-                          <Sun className="h-3.5 w-3.5" style={{ color: 'var(--kv-text-muted)' }} />
-                        ) : (
-                          <Moon className="h-3.5 w-3.5" style={{ color: 'var(--kv-text-muted)' }} />
-                        )}
-                        <span>{theme === 'dark' ? 'Light Theme' : 'Obsidian Dark'}</span>
-                      </span>
-                      <span
-                        className="text-[10px] font-mono uppercase"
-                        style={{ color: 'var(--kv-text-muted)' }}
-                      >
-                        {theme}
-                      </span>
-                    </button>
-
-                    {isDesktop && onOpenDesktopConnections && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setOpenMenu('none');
-                          setDrawerOpen(false);
-                          onOpenDesktopConnections();
-                        }}
-                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-colors hover:bg-white/5"
-                        style={{ color: 'var(--kv-cyan)' }}
-                      >
-                        <Server className="h-3.5 w-3.5" />
-                        <span>Server Connections</span>
-                      </button>
-                    )}
-
+                  <div className="min-w-0">
                     <div
-                      className="my-1 border-t"
-                      style={{ borderColor: 'var(--kv-border)' }}
-                    />
+                      className="text-xs font-semibold truncate"
+                      style={{ color: 'var(--kv-text)' }}
+                    >
+                      {user.name}
+                    </div>
+                    <div
+                      className="text-[10.5px] font-mono truncate mt-0.5"
+                      style={{ color: 'var(--kv-text-muted)' }}
+                    >
+                      {user.email}
+                    </div>
+                  </div>
+                  <RoleBadge role={user.role} />
+                </div>
 
+                <div className="p-1.5 space-y-0.5">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => navigateTo('settings')}
+                    className="kv-menu-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-left"
+                    style={{ color: 'var(--kv-text)' }}
+                  >
+                    <Settings
+                      className="h-3.5 w-3.5"
+                      style={{ color: 'var(--kv-text-muted)' }}
+                    />
+                    <span>Settings &amp; RBAC</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onToggleTheme();
+                      setOpenMenu('none');
+                    }}
+                    className="kv-menu-item w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-left"
+                    style={{ color: 'var(--kv-text)' }}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      {theme === 'dark' ? (
+                        <Sun
+                          className="h-3.5 w-3.5"
+                          style={{ color: 'var(--kv-text-muted)' }}
+                        />
+                      ) : (
+                        <Moon
+                          className="h-3.5 w-3.5"
+                          style={{ color: 'var(--kv-text-muted)' }}
+                        />
+                      )}
+                      <span>{theme === 'dark' ? 'Light Theme' : 'Obsidian Dark'}</span>
+                    </span>
+                    <span
+                      className="text-[10px] font-mono uppercase"
+                      style={{ color: 'var(--kv-text-muted)' }}
+                    >
+                      {theme}
+                    </span>
+                  </button>
+
+                  {isDesktop && onOpenDesktopConnections && (
                     <button
                       type="button"
                       role="menuitem"
                       onClick={() => {
                         setOpenMenu('none');
                         setDrawerOpen(false);
-                        void onLogout();
+                        onOpenDesktopConnections();
                       }}
-                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-colors"
-                      style={{ color: 'var(--kv-crimson)' }}
+                      className="kv-menu-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-left"
+                      style={{ color: 'var(--kv-cyan)' }}
                     >
-                      <LogOut className="h-3.5 w-3.5" />
-                      <span>{isDesktop ? 'Disconnect Server' : 'Sign Out'}</span>
+                      <Server className="h-3.5 w-3.5" />
+                      <span>Server Connections</span>
                     </button>
-                  </div>
+                  )}
+
+                  <div
+                    className="my-1 border-t"
+                    style={{ borderColor: 'var(--kv-border)' }}
+                  />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenu('none');
+                      setDrawerOpen(false);
+                      void onLogout();
+                    }}
+                    className="kv-menu-item-danger w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-left"
+                    style={{ color: 'var(--kv-crimson)' }}
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>{isDesktop ? 'Disconnect Server' : 'Sign Out'}</span>
+                  </button>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </aside>
 
@@ -1088,334 +1831,7 @@ export function AppShell({
         )}
 
         {/* =================================================================
-            2. Inner Project & Navigation Column (224px)
-           ================================================================= */}
-        <aside className="kv-project-sidebar" aria-label="Project navigation">
-          {/* macOS Overlay traffic lights clearance strip */}
-          {isDesktop && !isKillOn && (
-            <div data-tauri-drag-region className="h-9 w-full shrink-0 select-none" />
-          )}
-
-          {/* Active Organization Heading + Project Picker + Embedded Environment Bar */}
-          <div
-            className="px-3 pt-3 pb-3 border-b flex flex-col gap-2.5 shrink-0"
-            style={{ borderColor: 'var(--kv-border)' }}
-          >
-            {/* Active Org Title Row */}
-            <div className="flex items-center justify-between gap-2 min-h-[22px]">
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className="h-2 w-2 rounded-[3px] shrink-0"
-                  style={{
-                    backgroundColor: activeOrgAccent.accent,
-                    boxShadow: `0 0 8px ${activeOrgAccent.glow}`,
-                  }}
-                />
-                <span
-                  className="text-[13.5px] font-bold tracking-tight truncate"
-                  style={{ color: 'var(--kv-text)' }}
-                  title={activeOrg?.name ?? 'Organization'}
-                >
-                  {activeOrg?.name ?? 'Organization'}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="kv-drawer-close-btn h-6 w-6 rounded-md border items-center justify-center shrink-0"
-                style={{
-                  borderColor: 'var(--kv-border)',
-                  backgroundColor: 'var(--kv-inset)',
-                  color: 'var(--kv-text-muted)',
-                }}
-                onClick={() => setDrawerOpen(false)}
-                aria-label="Close navigation drawer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            {/* Custom Project Picker */}
-            <div ref={projectWrapRef} className="relative">
-              <button
-                type="button"
-                onClick={() => toggleMenu('project')}
-                aria-expanded={openMenu === 'project'}
-                aria-haspopup="listbox"
-                aria-label="Select active project"
-                className="w-full rounded-[9px] px-2.5 py-[7px] border flex items-center justify-between gap-2 text-left transition-all"
-                style={{
-                  backgroundColor: 'var(--kv-inset)',
-                  borderColor:
-                    openMenu === 'project' ? 'var(--kv-emerald)' : 'var(--kv-border-strong)',
-                  boxShadow:
-                    openMenu === 'project' ? '0 0 0 2px var(--kv-emerald-soft)' : undefined,
-                }}
-              >
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <span
-                    className="h-2 w-2 rounded-full shrink-0"
-                    style={{
-                      backgroundColor: activeProject
-                        ? 'var(--kv-emerald)'
-                        : 'var(--kv-text-muted)',
-                      boxShadow: activeProject
-                        ? '0 0 6px rgba(16, 185, 129, 0.5)'
-                        : undefined,
-                    }}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div
-                      className="text-[12.5px] font-semibold truncate leading-tight"
-                      style={{ color: 'var(--kv-text)' }}
-                    >
-                      {activeProject?.name ?? 'No projects yet'}
-                    </div>
-                    <div
-                      className="text-[10px] font-mono truncate mt-0.5"
-                      style={{ color: 'var(--kv-text-muted)' }}
-                    >
-                      {activeProject
-                        ? `${activeProject.slug} · ${environments.length} envs`
-                        : 'Create a project'}
-                    </div>
-                  </div>
-                </div>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 shrink-0 transition-transform ${
-                    openMenu === 'project' ? 'rotate-180' : ''
-                  }`}
-                  style={{
-                    color:
-                      openMenu === 'project' ? 'var(--kv-emerald)' : 'var(--kv-text-muted)',
-                  }}
-                />
-              </button>
-
-              {openMenu === 'project' && (
-                <div
-                  role="listbox"
-                  aria-label={`Projects in ${activeOrg?.name ?? 'Organization'}`}
-                  className="kv-modal-in absolute left-0 right-0 sm:-right-4 top-full mt-1.5 z-[80] rounded-xl border overflow-hidden"
-                  style={{
-                    backgroundColor: 'var(--kv-surface)',
-                    borderColor: 'var(--kv-border-strong)',
-                    boxShadow: 'var(--kv-popover-shadow)',
-                  }}
-                >
-                  {projects.length > 4 && (
-                    <div
-                      className="p-2 border-b relative"
-                      style={{
-                        borderColor: 'var(--kv-border)',
-                        backgroundColor: 'var(--kv-canvas-subtle)',
-                      }}
-                    >
-                      <Search
-                        className="h-3.5 w-3.5 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
-                        style={{ color: 'var(--kv-text-muted)' }}
-                      />
-                      <input
-                        ref={projectSearchRef}
-                        type="text"
-                        value={projectSearch}
-                        onChange={(e) => setProjectSearch(e.target.value)}
-                        placeholder="Filter projects…"
-                        className="w-full rounded-lg border pl-7 pr-2.5 py-1 text-xs focus:outline-none"
-                        style={{
-                          backgroundColor: 'var(--kv-inset)',
-                          borderColor: 'var(--kv-border)',
-                          color: 'var(--kv-text)',
-                        }}
-                      />
-                    </div>
-                  )}
-
-                  <div
-                    className="px-2.5 pt-2 pb-1 text-[9.5px] font-mono font-semibold uppercase tracking-[0.12em] flex items-center justify-between"
-                    style={{ color: 'var(--kv-text-muted)' }}
-                  >
-                    <span>Projects</span>
-                    <span>{filteredProjects.length}</span>
-                  </div>
-
-                  <div className="max-h-[232px] overflow-y-auto px-1.5 pb-1.5 space-y-0.5">
-                    {filteredProjects.length === 0 ? (
-                      <div
-                        className="px-2.5 py-4 text-center text-xs"
-                        style={{ color: 'var(--kv-text-muted)' }}
-                      >
-                        {projects.length === 0
-                          ? 'No projects in this org'
-                          : 'No matching projects'}
-                      </div>
-                    ) : (
-                      filteredProjects.map((proj) => {
-                        const isSelected = proj.id === activeProject?.id;
-                        return (
-                          <button
-                            key={proj.id}
-                            type="button"
-                            role="option"
-                            aria-selected={isSelected}
-                            onClick={() => {
-                              onSelectProject(proj.id);
-                              setOpenMenu('none');
-                              setDrawerOpen(false);
-                            }}
-                            className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-left transition-colors"
-                            style={{
-                              backgroundColor: isSelected
-                                ? 'var(--kv-emerald-soft)'
-                                : 'transparent',
-                              border: isSelected
-                                ? '1px solid var(--kv-emerald-border)'
-                                : '1px solid transparent',
-                            }}
-                          >
-                            <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <span
-                                className="h-1.5 w-1.5 rounded-full shrink-0"
-                                style={{
-                                  backgroundColor: isSelected
-                                    ? 'var(--kv-emerald)'
-                                    : 'var(--kv-text-muted)',
-                                }}
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div
-                                  className="text-xs font-semibold truncate"
-                                  style={{
-                                    color: isSelected
-                                      ? 'var(--kv-emerald)'
-                                      : 'var(--kv-text)',
-                                  }}
-                                >
-                                  {proj.name}
-                                </div>
-                                <div
-                                  className="text-[10px] font-mono truncate"
-                                  style={{ color: 'var(--kv-text-muted)' }}
-                                >
-                                  {proj.slug}
-                                </div>
-                              </div>
-                            </div>
-                            {isSelected && (
-                              <Check
-                                className="h-3.5 w-3.5 shrink-0"
-                                style={{ color: 'var(--kv-emerald)' }}
-                              />
-                            )}
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-
-                  {isAdmin && onCreateProject && (
-                    <div
-                      className="p-1.5 border-t"
-                      style={{
-                        borderColor: 'var(--kv-border)',
-                        backgroundColor: 'var(--kv-canvas-subtle)',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpenMenu('none');
-                          setDrawerOpen(false);
-                          onCreateProject();
-                        }}
-                        className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors hover:bg-white/5"
-                        style={{ color: 'var(--kv-cyan)' }}
-                      >
-                        <FolderPlus className="h-3.5 w-3.5 shrink-0" />
-                        <span>New Project</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Embedded Full-Width Environment Segmented Control */}
-            <div
-              className="flex items-center gap-0.5 p-[3px] rounded-[9px] border"
-              style={{
-                backgroundColor: 'var(--kv-inset)',
-                borderColor: 'var(--kv-border)',
-              }}
-              role="group"
-              aria-label="Active Environment"
-            >
-              {environments.map((env) => {
-                const active = selectedEnv === env;
-                const pal = getEnvPalette(env);
-                return (
-                  <button
-                    key={env}
-                    type="button"
-                    onClick={() => onSelectEnv(env)}
-                    className="flex-auto px-1.5 py-[5px] rounded-[6px] font-mono text-[9.5px] font-bold uppercase tracking-[0.04em] flex items-center justify-center gap-1 transition-all whitespace-nowrap"
-                    style={{
-                      backgroundColor: active ? pal.soft : 'transparent',
-                      border: active ? `1px solid ${pal.border}` : '1px solid transparent',
-                      color: active ? pal.color : 'var(--kv-text-muted)',
-                      boxShadow: active ? pal.glow : undefined,
-                    }}
-                    title={`Switch to ${env.toUpperCase()} environment`}
-                  >
-                    <span
-                      className="h-[5px] w-[5px] rounded-full shrink-0"
-                      style={{
-                        backgroundColor: pal.color,
-                        opacity: active ? 1 : 0.45,
-                      }}
-                    />
-                    <span>{env}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Navigation Groups */}
-          <nav className="flex-1 min-h-0 overflow-y-auto px-2.5 py-3 space-y-4">
-            {renderNavGroup('core', 'Vault')}
-            {renderNavGroup('governance', 'Governance')}
-            {renderNavGroup('ops', 'Ops')}
-          </nav>
-
-          {/* Compact Sidebar Footer Strip */}
-          <div
-            className="px-3 py-2.5 border-t flex items-center justify-between font-mono text-[10.5px] shrink-0"
-            style={{
-              borderColor: 'var(--kv-border)',
-              backgroundColor: 'var(--kv-canvas-subtle)',
-            }}
-          >
-            <span
-              className="inline-flex items-center gap-1.5 font-semibold"
-              style={{ color: isKillOn ? 'var(--kv-crimson)' : 'var(--kv-emerald)' }}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${isKillOn ? '' : 'animate-pulse'}`}
-                style={{ backgroundColor: 'currentColor' }}
-              />
-              {isKillOn ? 'HALTED' : 'ARMED'}
-            </span>
-            <span className="text-[10px]" style={{ color: 'var(--kv-text-muted)' }}>
-              KEK{' '}
-              <strong style={{ color: 'var(--kv-cyan)' }}>
-                {system?.activeMasterKeyVersion ?? 'v1'} ({system?.masterKeyVersions.length ?? 1})
-              </strong>
-            </span>
-          </div>
-        </aside>
-
-        {/* =================================================================
-            3. Main Workspace Column + Ultra-Clean 52px Top Header
+            Main Workspace Column + Ultra-Clean 52px Top Header
            ================================================================= */}
         <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
           <header
@@ -1426,7 +1842,7 @@ export function AppShell({
               borderColor: 'var(--kv-border)',
             }}
           >
-            {/* Left: Drawer Button (<=960px) + Bold Page Title + Context Pill */}
+            {/* Left: Drawer Button (<=960px) + Bold Page Title + Scope Pill */}
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
@@ -1449,37 +1865,63 @@ export function AppShell({
                 {activeNavMeta.label}
               </h1>
 
-              {activeProject && (
-                <button
-                  type="button"
-                  onClick={handleContextPillClick}
-                  className="kv-header-context-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-mono text-[11px] font-semibold transition-colors max-w-[240px] shrink-0"
+              {isGlobalView ? (
+                <span
+                  className="kv-header-context-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-mono text-[11px] font-semibold shrink-0 select-none"
                   style={{
-                    backgroundColor: 'var(--kv-inset)',
-                    borderColor: 'var(--kv-border-strong)',
-                    color: 'var(--kv-text-secondary)',
+                    backgroundColor: 'var(--kv-cyan-soft)',
+                    borderColor: 'var(--kv-cyan-border)',
+                    color: 'var(--kv-cyan)',
                   }}
-                  title={`${activeOrg?.name ?? ''} / ${activeProject.name} (${selectedEnv.toUpperCase()})`}
+                  title="Global console across all organizations"
                 >
-                  <span
-                    className="h-1.5 w-1.5 rounded-full shrink-0"
-                    style={{ backgroundColor: envPalette.color }}
-                  />
-                  <span className="truncate" style={{ color: 'var(--kv-text)' }}>
-                    {activeProject.name}
-                  </span>
-                  <span style={{ color: 'var(--kv-text-muted)' }}>·</span>
-                  <span
-                    className="uppercase tracking-wider shrink-0"
-                    style={{ color: envPalette.color }}
+                  <Globe className="h-3 w-3 shrink-0" />
+                  <span>Global Vault</span>
+                </span>
+              ) : (
+                activeProject && (
+                  <button
+                    type="button"
+                    onClick={handleContextPillClick}
+                    className={`kv-header-context-pill relative overflow-hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-mono text-[11px] font-semibold transition-colors max-w-[240px] shrink-0 ${
+                      envPalette.isProd ? 'kv-env-prod-sheen' : ''
+                    }`}
+                    style={{
+                      backgroundColor: envPalette.isProd
+                        ? 'var(--kv-emerald-soft)'
+                        : 'var(--kv-inset)',
+                      borderColor: envPalette.isProd
+                        ? 'var(--kv-emerald-border)'
+                        : 'var(--kv-border-strong)',
+                      color: 'var(--kv-text-secondary)',
+                    }}
+                    title={`${activeOrg?.name ?? ''} / ${activeProject.name} (${selectedEnv.toUpperCase()})`}
                   >
-                    {selectedEnv}
-                  </span>
-                </button>
+                    <span
+                      className="h-1.5 w-1.5 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: envPalette.color,
+                        boxShadow: envPalette.isProd
+                          ? '0 0 6px rgba(16, 185, 129, 0.7)'
+                          : undefined,
+                      }}
+                    />
+                    <span className="truncate" style={{ color: 'var(--kv-text)' }}>
+                      {activeProject.name}
+                    </span>
+                    <span style={{ color: 'var(--kv-text-muted)' }}>·</span>
+                    <span
+                      className="uppercase tracking-wider shrink-0"
+                      style={{ color: envPalette.color }}
+                    >
+                      {selectedEnv}
+                    </span>
+                  </button>
+                )
               )}
             </div>
 
-            {/* Right: ONLY LIVE Status + Refresh + Kill Switch (Zero Collisions!) */}
+            {/* Right: LIVE Status + Refresh + Kill Switch */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <span
                 className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-mono font-semibold tracking-wider border select-none"
@@ -1513,7 +1955,11 @@ export function AppShell({
               >
                 <span
                   className={`h-2 w-2 rounded-full shrink-0 ${
-                    liveStatus === 'disconnected' ? '' : 'animate-pulse'
+                    liveStatus === 'live'
+                      ? 'kv-live-radar'
+                      : liveStatus === 'reconnecting'
+                        ? 'animate-pulse'
+                        : ''
                   }`}
                   style={{
                     backgroundColor:
@@ -1562,7 +2008,9 @@ export function AppShell({
                       : 'Engage global emergency kill switch'
                     : 'Admin role required to toggle global kill switch'
                 }
-                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-mono font-semibold tracking-wide transition-all disabled:opacity-45 disabled:cursor-not-allowed"
+                className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[11px] font-mono font-semibold tracking-wide transition-all disabled:opacity-45 disabled:cursor-not-allowed ${
+                  isKillOn ? 'kv-kill-pulse' : ''
+                }`}
                 style={{
                   backgroundColor: isKillOn ? 'var(--kv-crimson)' : 'var(--kv-crimson-soft)',
                   border: `1px solid ${isKillOn ? 'var(--kv-crimson)' : 'var(--kv-crimson-border)'}`,
@@ -1588,29 +2036,64 @@ export function AppShell({
               borderColor: 'var(--kv-border)',
             }}
           >
-            <span className="flex items-center gap-1.5 min-w-0 text-xs">
-              <span
-                className="h-2 w-2 rounded-[2px] shrink-0"
-                style={{ backgroundColor: activeOrgAccent.accent }}
-              />
-              <span className="truncate font-medium" style={{ color: 'var(--kv-text-secondary)' }}>
-                {activeOrg?.name}
-              </span>
-              <span style={{ color: 'var(--kv-text-muted)' }}>/</span>
-              <span className="truncate font-semibold" style={{ color: 'var(--kv-text)' }}>
-                {activeProject?.name ?? 'No project'}
-              </span>
-            </span>
-            <span
-              className="px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase shrink-0"
-              style={{
-                backgroundColor: envPalette.soft,
-                border: `1px solid ${envPalette.border}`,
-                color: envPalette.color,
-              }}
-            >
-              {selectedEnv}
-            </span>
+            {isGlobalView ? (
+              <>
+                <span className="flex items-center gap-1.5 min-w-0 text-xs">
+                  <Globe className="h-3 w-3 shrink-0" style={{ color: 'var(--kv-cyan)' }} />
+                  <span className="truncate font-semibold" style={{ color: 'var(--kv-text)' }}>
+                    Global Vault
+                  </span>
+                  <span style={{ color: 'var(--kv-text-muted)' }}>·</span>
+                  <span
+                    className="truncate text-[11px]"
+                    style={{ color: 'var(--kv-text-secondary)' }}
+                  >
+                    All Organizations
+                  </span>
+                </span>
+                <span
+                  className="px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase shrink-0"
+                  style={{
+                    backgroundColor: 'var(--kv-cyan-soft)',
+                    border: '1px solid var(--kv-cyan-border)',
+                    color: 'var(--kv-cyan)',
+                  }}
+                >
+                  GLOBAL
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="flex items-center gap-1.5 min-w-0 text-xs">
+                  <span
+                    className="h-2 w-2 rounded-[2px] shrink-0"
+                    style={{ backgroundColor: activeOrgAccent.accent }}
+                  />
+                  <span
+                    className="truncate font-medium"
+                    style={{ color: 'var(--kv-text-secondary)' }}
+                  >
+                    {activeOrg?.name}
+                  </span>
+                  <span style={{ color: 'var(--kv-text-muted)' }}>/</span>
+                  <span className="truncate font-semibold" style={{ color: 'var(--kv-text)' }}>
+                    {activeProject?.name ?? 'No project'}
+                  </span>
+                </span>
+                <span
+                  className={`relative overflow-hidden px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase shrink-0 ${
+                    envPalette.isProd ? 'kv-env-prod-sheen' : ''
+                  }`}
+                  style={{
+                    backgroundColor: envPalette.soft,
+                    border: `1px solid ${envPalette.border}`,
+                    color: envPalette.color,
+                  }}
+                >
+                  {selectedEnv}
+                </span>
+              </>
+            )}
           </button>
 
           {/* Main Content Area */}

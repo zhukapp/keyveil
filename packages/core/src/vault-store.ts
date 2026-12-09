@@ -182,6 +182,7 @@ export interface MigrationAppListFilter {
 
 export interface OverviewFilter {
   organizationId?: string;
+  projectId?: string;
   allowedOrgIds?: string[] | null;
 }
 
@@ -3839,6 +3840,109 @@ export class KeyveilStore {
     const since24hIso = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
     const expiringCutoffIso = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000).toISOString();
 
+    const scalarCount = (sql: string, ...params: SQLInputValue[]): number => {
+      const row = this.db.prepare(sql).get(...params) as unknown as { cnt: number };
+      return Number(row?.cnt ?? 0);
+    };
+
+    // Always compute globalCounts respecting allowedOrgIds (without single-org or single-project restriction)
+    const globalOrgFilter = buildOrgFilterClause(
+      'p.organization_id',
+      undefined,
+      filter?.allowedOrgIds,
+    );
+    const globalOrgCountFilter = buildOrgFilterClause(
+      'o.id',
+      undefined,
+      filter?.allowedOrgIds,
+    );
+    const globalOrgWhere = globalOrgFilter.clause ? `WHERE ${globalOrgFilter.clause}` : '';
+    const globalOrgAnd = globalOrgFilter.clause ? `AND ${globalOrgFilter.clause}` : '';
+    const globalOrgCountWhere = globalOrgCountFilter.clause
+      ? `WHERE ${globalOrgCountFilter.clause}`
+      : '';
+
+    const globalCounts = {
+      organizations: globalOrgCountFilter.impossible
+        ? 0
+        : scalarCount(
+            `SELECT COUNT(*) AS cnt FROM organizations o ${globalOrgCountWhere}`,
+            ...globalOrgCountFilter.params,
+          ),
+      projects: globalOrgFilter.impossible
+        ? 0
+        : scalarCount(
+            `SELECT COUNT(*) AS cnt FROM projects p ${globalOrgWhere}`,
+            ...globalOrgFilter.params,
+          ),
+      pendingApprovals: globalOrgFilter.impossible
+        ? 0
+        : scalarCount(
+            `SELECT COUNT(*) AS cnt
+             FROM approvals ap
+             JOIN secrets s ON s.id = ap.secret_id
+             JOIN projects p ON p.id = s.project_id
+             WHERE ap.status = 'pending' AND ap.expires_at > ?
+             ${globalOrgAnd}`,
+            nowIso,
+            ...globalOrgFilter.params,
+          ),
+      auditEntries: scalarCount(`SELECT COUNT(*) AS cnt FROM audit_logs`),
+      webhooks: scalarCount(`SELECT COUNT(*) AS cnt FROM webhooks`),
+    };
+
+    const emptyTraffic24h = {
+      totalRequests: 0,
+      allowed: 0,
+      denied: 0,
+      redactions: 0,
+      honeyTokenHits: 0,
+      tokensUsed: 0,
+    };
+
+    const emptyOverview = (scope: NonNullable<DashboardOverview['scope']>): DashboardOverview => ({
+      counts: {
+        organizations: 0,
+        projects: 0,
+        secrets: 0,
+        routes: 0,
+        agents: 0,
+        activeGrants: 0,
+        pendingApprovals: 0,
+        migrationAppsTotal: 0,
+        migrationAppsCompleted: 0,
+      },
+      traffic24h: emptyTraffic24h,
+      alerts: {
+        degradedSecrets: [],
+        expiringSecrets: [],
+        staleSecrets: [],
+      },
+      recentAudit: [],
+      system: this.getSystemState(),
+      chainStatus: this.getCachedOrVerifyAuditChain(),
+      scope,
+      globalCounts,
+    });
+
+    interface TrafficAggRow {
+      total_requests: number;
+      allowed: number | null;
+      denied: number | null;
+      redactions: number | null;
+      honey_token_hits: number | null;
+      tokens_used: number | null;
+    }
+
+    const mapTrafficRow = (trafficRow: TrafficAggRow | undefined) => ({
+      totalRequests: Number(trafficRow?.total_requests ?? 0),
+      allowed: Number(trafficRow?.allowed ?? 0),
+      denied: Number(trafficRow?.denied ?? 0),
+      redactions: Number(trafficRow?.redactions ?? 0),
+      honeyTokenHits: Number(trafficRow?.honey_token_hits ?? 0),
+      tokensUsed: Number(trafficRow?.tokens_used ?? 0),
+    });
+
     const orgFilter = buildOrgFilterClause(
       'p.organization_id',
       filter?.organizationId,
@@ -3850,71 +3954,301 @@ export class KeyveilStore {
       filter?.allowedOrgIds,
     );
 
-    const scalarCount = (sql: string, ...params: SQLInputValue[]): number => {
-      const row = this.db.prepare(sql).get(...params) as unknown as { cnt: number };
-      return Number(row?.cnt ?? 0);
-    };
+    const projectId = filter?.projectId?.trim() || undefined;
 
-    const trafficRow = this.db
-      .prepare(
-        `SELECT
-           COUNT(*) AS total_requests,
-           SUM(CASE WHEN decision IN ('allow', 'redacted') THEN 1 ELSE 0 END) AS allowed,
-           SUM(CASE WHEN decision IN ('deny', 'approval_required', 'honey_token', 'error') THEN 1 ELSE 0 END) AS denied,
-           COALESCE(SUM(redactions_count), 0) AS redactions,
-           SUM(CASE WHEN decision = 'honey_token' THEN 1 ELSE 0 END) AS honey_token_hits,
-           COALESCE(SUM(tokens_used), 0) AS tokens_used
-         FROM audit_logs
-         WHERE timestamp >= ? AND (actor_type = 'agent' OR action LIKE 'proxy.%')`,
-      )
-      .get(since24hIso) as unknown as {
-      total_requests: number;
-      allowed: number | null;
-      denied: number | null;
-      redactions: number | null;
-      honey_token_hits: number | null;
-      tokens_used: number | null;
-    };
+    if (projectId) {
+      if (orgFilter.impossible) {
+        return emptyOverview({
+          organizationId: filter?.organizationId ?? null,
+          projectId,
+          projectName: null,
+        });
+      }
 
-    const traffic24h = {
-      totalRequests: Number(trafficRow?.total_requests ?? 0),
-      allowed: Number(trafficRow?.allowed ?? 0),
-      denied: Number(trafficRow?.denied ?? 0),
-      redactions: Number(trafficRow?.redactions ?? 0),
-      honeyTokenHits: Number(trafficRow?.honey_token_hits ?? 0),
-      tokensUsed: Number(trafficRow?.tokens_used ?? 0),
-    };
+      const proj = this.getProject(projectId);
+      if (!proj) {
+        return emptyOverview({
+          organizationId: filter?.organizationId ?? null,
+          projectId,
+          projectName: null,
+        });
+      }
 
-    const recentAudit = this.queryAuditLogs({ limit: 15, offset: 0 }).entries;
+      if (filter?.organizationId && proj.organizationId !== filter.organizationId) {
+        return emptyOverview({
+          organizationId: filter.organizationId,
+          projectId,
+          projectName: null,
+        });
+      }
 
-    if (orgFilter.impossible) {
+      if (
+        filter?.allowedOrgIds !== undefined &&
+        filter?.allowedOrgIds !== null &&
+        !filter.allowedOrgIds.includes(proj.organizationId)
+      ) {
+        return emptyOverview({
+          organizationId: filter?.organizationId ?? null,
+          projectId,
+          projectName: null,
+        });
+      }
+
+      const counts = {
+        organizations: 1,
+        projects: 1,
+        secrets: scalarCount(
+          `SELECT COUNT(*) AS cnt FROM secrets s JOIN projects p ON p.id = s.project_id WHERE p.id = ?`,
+          projectId,
+        ),
+        routes: scalarCount(
+          `SELECT COUNT(*) AS cnt FROM proxy_routes r JOIN projects p ON p.id = r.project_id WHERE p.id = ?`,
+          projectId,
+        ),
+        agents: scalarCount(
+          `SELECT COUNT(*) AS cnt FROM agents a JOIN projects p ON p.id = a.project_id WHERE p.id = ?`,
+          projectId,
+        ),
+        activeGrants: scalarCount(
+          `SELECT COUNT(*) AS cnt
+           FROM agent_grants g
+           JOIN secrets s ON s.id = g.secret_id
+           JOIN projects p ON p.id = s.project_id
+           WHERE g.enabled = 1 AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > ?)
+             AND p.id = ?`,
+          nowIso,
+          projectId,
+        ),
+        pendingApprovals: scalarCount(
+          `SELECT COUNT(*) AS cnt
+           FROM approvals ap
+           JOIN secrets s ON s.id = ap.secret_id
+           JOIN projects p ON p.id = s.project_id
+           WHERE ap.status = 'pending' AND ap.expires_at > ?
+             AND p.id = ?`,
+          nowIso,
+          projectId,
+        ),
+        migrationAppsTotal: scalarCount(
+          `SELECT COUNT(*) AS cnt FROM migration_apps m JOIN projects p ON p.id = m.project_id WHERE p.id = ?`,
+          projectId,
+        ),
+        migrationAppsCompleted: scalarCount(
+          `SELECT COUNT(*) AS cnt
+           FROM migration_apps m
+           JOIN projects p ON p.id = m.project_id
+           WHERE m.status = 'migrated' AND p.id = ?`,
+          projectId,
+        ),
+      };
+
+      const trafficRow = this.db
+        .prepare(
+          `SELECT
+             COUNT(*) AS total_requests,
+             SUM(CASE WHEN decision IN ('allow', 'redacted') THEN 1 ELSE 0 END) AS allowed,
+             SUM(CASE WHEN decision IN ('deny', 'approval_required', 'honey_token', 'error') THEN 1 ELSE 0 END) AS denied,
+             COALESCE(SUM(redactions_count), 0) AS redactions,
+             SUM(CASE WHEN decision = 'honey_token' THEN 1 ELSE 0 END) AS honey_token_hits,
+             COALESCE(SUM(tokens_used), 0) AS tokens_used
+           FROM audit_logs
+           WHERE timestamp >= ?
+             AND (actor_type = 'agent' OR action LIKE 'proxy.%')
+             AND (
+               (actor_type = 'agent' AND actor_id IN (SELECT id FROM agents WHERE project_id = ?))
+               OR (resource_type = 'route' AND resource_id IN (SELECT id FROM proxy_routes WHERE project_id = ?))
+               OR (resource_type = 'secret' AND resource_id IN (SELECT id FROM secrets WHERE project_id = ?))
+               OR (resource_type = 'grant' AND resource_id IN (SELECT g.id FROM agent_grants g JOIN secrets s ON s.id = g.secret_id WHERE s.project_id = ?))
+               OR (resource_type = 'approval' AND resource_id IN (SELECT ap.id FROM approvals ap JOIN secrets s ON s.id = ap.secret_id WHERE s.project_id = ?))
+             )`,
+        )
+        .get(
+          since24hIso,
+          projectId,
+          projectId,
+          projectId,
+          projectId,
+          projectId,
+        ) as unknown as TrafficAggRow | undefined;
+
+      const recentAuditRows = this.db
+        .prepare(
+          `SELECT * FROM audit_logs
+           WHERE (
+             (actor_type = 'agent' AND actor_id IN (SELECT id FROM agents WHERE project_id = ?))
+             OR (resource_type = 'agent' AND resource_id IN (SELECT id FROM agents WHERE project_id = ?))
+             OR (resource_type = 'route' AND resource_id IN (SELECT id FROM proxy_routes WHERE project_id = ?))
+             OR (resource_type = 'secret' AND resource_id IN (SELECT id FROM secrets WHERE project_id = ?))
+             OR (resource_type = 'grant' AND resource_id IN (SELECT g.id FROM agent_grants g JOIN secrets s ON s.id = g.secret_id WHERE s.project_id = ?))
+             OR (resource_type = 'approval' AND resource_id IN (SELECT ap.id FROM approvals ap JOIN secrets s ON s.id = ap.secret_id WHERE s.project_id = ?))
+             OR (resource_type = 'migration_app' AND resource_id IN (SELECT id FROM migration_apps WHERE project_id = ?))
+             OR (resource_type = 'project' AND resource_id = ?)
+           )
+           ORDER BY seq DESC LIMIT 15`,
+        )
+        .all(
+          projectId,
+          projectId,
+          projectId,
+          projectId,
+          projectId,
+          projectId,
+          projectId,
+          projectId,
+        ) as unknown as AuditRow[];
+
+      const degradedRows = this.db
+        .prepare(
+          `SELECT s.*
+           FROM secrets s
+           JOIN projects p ON p.id = s.project_id
+           WHERE s.health_status IN ('degraded', 'expired') AND p.id = ?
+           ORDER BY s.updated_at DESC`,
+        )
+        .all(projectId) as unknown as SecretRow[];
+
+      const expiringRows = this.db
+        .prepare(
+          `SELECT s.*
+           FROM secrets s
+           JOIN projects p ON p.id = s.project_id
+           WHERE s.expires_at IS NOT NULL AND s.expires_at <= ? AND p.id = ?
+           ORDER BY s.expires_at ASC`,
+        )
+        .all(expiringCutoffIso, projectId) as unknown as SecretRow[];
+
+      const allSecretsWithRotation = this.db
+        .prepare(
+          `SELECT s.*
+           FROM secrets s
+           JOIN projects p ON p.id = s.project_id
+           WHERE s.rotation_interval_days IS NOT NULL AND p.id = ?`,
+        )
+        .all(projectId) as unknown as SecretRow[];
+
+      const staleSecrets = allSecretsWithRotation
+        .map((r) => this.mapSecret(r))
+        .filter((s) => {
+          if (!s.rotationIntervalDays || s.rotationIntervalDays <= 0) return false;
+          const dueMs =
+            new Date(s.updatedAt).getTime() + s.rotationIntervalDays * 24 * 60 * 60 * 1000;
+          return dueMs <= now.getTime();
+        });
+
       return {
-        counts: {
-          organizations: 0,
-          projects: 0,
-          secrets: 0,
-          routes: 0,
-          agents: 0,
-          activeGrants: 0,
-          pendingApprovals: 0,
-          migrationAppsTotal: 0,
-          migrationAppsCompleted: 0,
-        },
-        traffic24h,
+        counts,
+        traffic24h: mapTrafficRow(trafficRow),
         alerts: {
-          degradedSecrets: [],
-          expiringSecrets: [],
-          staleSecrets: [],
+          degradedSecrets: degradedRows.map((r) => this.mapSecret(r)),
+          expiringSecrets: expiringRows.map((r) => this.mapSecret(r)),
+          staleSecrets,
         },
-        recentAudit,
+        recentAudit: recentAuditRows.map((r) => this.mapAudit(r)),
         system: this.getSystemState(),
         chainStatus: this.getCachedOrVerifyAuditChain(),
+        scope: {
+          organizationId: proj.organizationId,
+          projectId: proj.id,
+          projectName: proj.name,
+        },
+        globalCounts,
       };
+    }
+
+    if (orgFilter.impossible) {
+      return emptyOverview({
+        organizationId: filter?.organizationId ?? null,
+        projectId: null,
+        projectName: null,
+      });
     }
 
     const orgWhere = orgFilter.clause ? `WHERE ${orgFilter.clause}` : '';
     const orgAnd = orgFilter.clause ? `AND ${orgFilter.clause}` : '';
     const orgCountWhere = orgCountFilter.clause ? `WHERE ${orgCountFilter.clause}` : '';
+
+    let traffic24h: DashboardOverview['traffic24h'];
+    let recentAudit: AuditLogEntry[];
+
+    if (orgFilter.clause && orgCountFilter.clause) {
+      const trafficRow = this.db
+        .prepare(
+          `SELECT
+             COUNT(*) AS total_requests,
+             SUM(CASE WHEN decision IN ('allow', 'redacted') THEN 1 ELSE 0 END) AS allowed,
+             SUM(CASE WHEN decision IN ('deny', 'approval_required', 'honey_token', 'error') THEN 1 ELSE 0 END) AS denied,
+             COALESCE(SUM(redactions_count), 0) AS redactions,
+             SUM(CASE WHEN decision = 'honey_token' THEN 1 ELSE 0 END) AS honey_token_hits,
+             COALESCE(SUM(tokens_used), 0) AS tokens_used
+           FROM audit_logs
+           WHERE timestamp >= ?
+             AND (actor_type = 'agent' OR action LIKE 'proxy.%')
+             AND (
+               (actor_type = 'agent' AND actor_id IN (SELECT a.id FROM agents a JOIN projects p ON p.id = a.project_id WHERE ${orgFilter.clause}))
+               OR (resource_type = 'route' AND resource_id IN (SELECT r.id FROM proxy_routes r JOIN projects p ON p.id = r.project_id WHERE ${orgFilter.clause}))
+               OR (resource_type = 'secret' AND resource_id IN (SELECT s.id FROM secrets s JOIN projects p ON p.id = s.project_id WHERE ${orgFilter.clause}))
+               OR (resource_type = 'grant' AND resource_id IN (SELECT g.id FROM agent_grants g JOIN secrets s ON s.id = g.secret_id JOIN projects p ON p.id = s.project_id WHERE ${orgFilter.clause}))
+               OR (resource_type = 'approval' AND resource_id IN (SELECT ap.id FROM approvals ap JOIN secrets s ON s.id = ap.secret_id JOIN projects p ON p.id = s.project_id WHERE ${orgFilter.clause}))
+             )`,
+        )
+        .get(
+          since24hIso,
+          ...orgFilter.params,
+          ...orgFilter.params,
+          ...orgFilter.params,
+          ...orgFilter.params,
+          ...orgFilter.params,
+        ) as unknown as TrafficAggRow | undefined;
+
+      traffic24h = mapTrafficRow(trafficRow);
+
+      const recentAuditRows = this.db
+        .prepare(
+          `SELECT * FROM audit_logs
+           WHERE (
+             (actor_type = 'agent' AND actor_id IN (SELECT a.id FROM agents a JOIN projects p ON p.id = a.project_id WHERE ${orgFilter.clause}))
+             OR (resource_type = 'agent' AND resource_id IN (SELECT a.id FROM agents a JOIN projects p ON p.id = a.project_id WHERE ${orgFilter.clause}))
+             OR (resource_type = 'route' AND resource_id IN (SELECT r.id FROM proxy_routes r JOIN projects p ON p.id = r.project_id WHERE ${orgFilter.clause}))
+             OR (resource_type = 'secret' AND resource_id IN (SELECT s.id FROM secrets s JOIN projects p ON p.id = s.project_id WHERE ${orgFilter.clause}))
+             OR (resource_type = 'grant' AND resource_id IN (SELECT g.id FROM agent_grants g JOIN secrets s ON s.id = g.secret_id JOIN projects p ON p.id = s.project_id WHERE ${orgFilter.clause}))
+             OR (resource_type = 'approval' AND resource_id IN (SELECT ap.id FROM approvals ap JOIN secrets s ON s.id = ap.secret_id JOIN projects p ON p.id = s.project_id WHERE ${orgFilter.clause}))
+             OR (resource_type = 'migration_app' AND resource_id IN (SELECT m.id FROM migration_apps m JOIN projects p ON p.id = m.project_id WHERE ${orgFilter.clause}))
+             OR (resource_type = 'project' AND resource_id IN (SELECT p.id FROM projects p WHERE ${orgFilter.clause}))
+             OR (resource_type = 'organization' AND resource_id IN (SELECT o.id FROM organizations o WHERE ${orgCountFilter.clause}))
+           )
+           ORDER BY seq DESC LIMIT 15`,
+        )
+        .all(
+          ...orgFilter.params,
+          ...orgFilter.params,
+          ...orgFilter.params,
+          ...orgFilter.params,
+          ...orgFilter.params,
+          ...orgFilter.params,
+          ...orgFilter.params,
+          ...orgFilter.params,
+          ...orgCountFilter.params,
+        ) as unknown as AuditRow[];
+
+      recentAudit = recentAuditRows.map((r) => this.mapAudit(r));
+    } else {
+      const trafficRow = this.db
+        .prepare(
+          `SELECT
+             COUNT(*) AS total_requests,
+             SUM(CASE WHEN decision IN ('allow', 'redacted') THEN 1 ELSE 0 END) AS allowed,
+             SUM(CASE WHEN decision IN ('deny', 'approval_required', 'honey_token', 'error') THEN 1 ELSE 0 END) AS denied,
+             COALESCE(SUM(redactions_count), 0) AS redactions,
+             SUM(CASE WHEN decision = 'honey_token' THEN 1 ELSE 0 END) AS honey_token_hits,
+             COALESCE(SUM(tokens_used), 0) AS tokens_used
+           FROM audit_logs
+           WHERE timestamp >= ? AND (actor_type = 'agent' OR action LIKE 'proxy.%')`,
+        )
+        .get(since24hIso) as unknown as TrafficAggRow | undefined;
+
+      traffic24h = mapTrafficRow(trafficRow);
+      recentAudit = this.queryAuditLogs({ limit: 15, offset: 0 }).entries;
+    }
 
     const counts = {
       organizations: scalarCount(
@@ -4019,6 +4353,12 @@ export class KeyveilStore {
       recentAudit,
       system: this.getSystemState(),
       chainStatus: this.getCachedOrVerifyAuditChain(),
+      scope: {
+        organizationId: filter?.organizationId ?? null,
+        projectId: null,
+        projectName: null,
+      },
+      globalCounts,
     };
   }
 

@@ -109,6 +109,9 @@ function KeyveilConsole() {
 
   const selectedOrgIdRef = useRef(selectedOrgId);
   selectedOrgIdRef.current = selectedOrgId;
+  const selectedProjectIdRef = useRef(selectedProjectId);
+  selectedProjectIdRef.current = selectedProjectId;
+  const overviewReqIdRef = useRef(0);
   const syncDebounceRef = useRef<number | null>(null);
   const pendingFullSyncRef = useRef(false);
 
@@ -128,6 +131,11 @@ function KeyveilConsole() {
   const selectedOrg = useMemo(
     () => organizations.find((o) => o.id === selectedOrgId) ?? organizations[0] ?? null,
     [organizations, selectedOrgId],
+  );
+
+  const activeProject = useMemo(
+    () => orgProjects.find((p) => p.id === selectedProjectId) ?? orgProjects[0] ?? null,
+    [orgProjects, selectedProjectId],
   );
 
   const markAuditIdFlashing = useCallback((entryId: string) => {
@@ -270,7 +278,11 @@ function KeyveilConsole() {
   }, [desktopMode, refreshDesktopProfiles]);
 
   const loadWorkspaceData = useCallback(
-    async (explicitOrgId?: string, opts?: { silent?: boolean }) => {
+    async (
+      overrideOrgId?: string,
+      opts?: { silent?: boolean },
+      overrideProjectId?: string,
+    ) => {
       if (!opts?.silent) {
         setRefreshing(true);
       }
@@ -285,38 +297,51 @@ function KeyveilConsole() {
         setAllProjects(projList);
         setSystem(sys);
 
-        const candidateOrgId = explicitOrgId ?? selectedOrgIdRef.current;
+        const candidateOrgId = overrideOrgId ?? selectedOrgIdRef.current;
         const resolvedOrg =
           orgList.find((o) => o.id === candidateOrgId) ?? orgList[0] ?? null;
-        const effectiveOrgId = resolvedOrg?.id ?? '';
+        const activeOrgId = resolvedOrg?.id ?? '';
 
-        if (effectiveOrgId !== selectedOrgIdRef.current) {
-          setSelectedOrgId(effectiveOrgId);
+        if (activeOrgId !== selectedOrgIdRef.current) {
+          selectedOrgIdRef.current = activeOrgId;
+          setSelectedOrgId(activeOrgId);
           try {
-            localStorage.setItem(STORAGE_ORG_KEY, effectiveOrgId);
+            localStorage.setItem(STORAGE_ORG_KEY, activeOrgId);
           } catch {
             // ignore
           }
         }
 
-        const filteredProjects = effectiveOrgId
-          ? projList.filter((p) => p.organizationId === effectiveOrgId)
+        const filteredProjects = activeOrgId
+          ? projList.filter((p) => p.organizationId === activeOrgId)
           : projList;
 
-        setSelectedProjectId((prev) => {
-          const valid = filteredProjects.find((p) => p.id === prev);
-          const chosen = valid ?? filteredProjects[0];
-          const nextId = chosen?.id ?? '';
+        const candidateProjectId =
+          overrideProjectId !== undefined ? overrideProjectId : selectedProjectIdRef.current;
+        const resolvedProject =
+          filteredProjects.find((p) => p.id === candidateProjectId) ??
+          filteredProjects[0] ??
+          null;
+        const activeProjectId = resolvedProject?.id ?? '';
+
+        if (activeProjectId !== selectedProjectIdRef.current) {
+          selectedProjectIdRef.current = activeProjectId;
+          setSelectedProjectId(activeProjectId);
           try {
-            localStorage.setItem(STORAGE_PROJECT_KEY, nextId);
+            localStorage.setItem(STORAGE_PROJECT_KEY, activeProjectId);
           } catch {
             // ignore
           }
-          return nextId;
-        });
+        }
 
-        const ov = await api.overview.get(effectiveOrgId || undefined);
-        setOverview(ov);
+        const reqId = ++overviewReqIdRef.current;
+        const ov = await api.overview.get({
+          organizationId: activeOrgId || undefined,
+          projectId: activeProjectId || undefined,
+        });
+        if (reqId === overviewReqIdRef.current) {
+          setOverview(ov);
+        }
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
           return; // Handled cleanly by unauthorized hook
@@ -417,15 +442,20 @@ function KeyveilConsole() {
         // Instant optimistic Overview update for proxy hits (<10ms)
         if (event.type === 'proxy.hit') {
           const currentOrgId = selectedOrgIdRef.current;
+          const currentProjId = selectedProjectIdRef.current;
           const matchesOrg =
             !currentOrgId || !event.organizationId || event.organizationId === currentOrgId;
+          const matchesProject =
+            !currentProjId || !event.projectId || event.projectId === currentProjId;
 
           if (event.auditEntry?.id) {
             markAuditIdFlashing(event.auditEntry.id);
           }
 
-          if (matchesOrg) {
-            const decision = event.summary?.decision ?? event.auditEntry?.decision;
+          const decision = event.summary?.decision ?? event.auditEntry?.decision;
+          const isApprovalReq = decision === 'approval_required';
+
+          if (matchesOrg && matchesProject) {
             const redactionsDelta =
               event.summary?.redactionsCount ?? event.auditEntry?.redactionsCount ?? 0;
             const tokensDelta =
@@ -438,7 +468,6 @@ function KeyveilConsole() {
               decision === 'honey_token' ||
               decision === 'error';
             const isHoney = decision === 'honey_token';
-            const isApprovalReq = decision === 'approval_required';
 
             setOverview((prev) => {
               if (!prev) return prev;
@@ -454,6 +483,15 @@ function KeyveilConsole() {
                   ...prev.counts,
                   pendingApprovals: prev.counts.pendingApprovals + (isApprovalReq ? 1 : 0),
                 },
+                globalCounts: prev.globalCounts
+                  ? {
+                      ...prev.globalCounts,
+                      pendingApprovals:
+                        prev.globalCounts.pendingApprovals + (isApprovalReq ? 1 : 0),
+                      auditEntries:
+                        prev.globalCounts.auditEntries + (event.auditEntry ? 1 : 0),
+                    }
+                  : prev.globalCounts,
                 traffic24h: {
                   ...prev.traffic24h,
                   totalRequests: prev.traffic24h.totalRequests + 1,
@@ -466,6 +504,21 @@ function KeyveilConsole() {
                 recentAudit: nextRecent,
               };
             });
+          } else if (isApprovalReq || event.auditEntry) {
+            setOverview((prev) =>
+              prev?.globalCounts
+                ? {
+                    ...prev,
+                    globalCounts: {
+                      ...prev.globalCounts,
+                      pendingApprovals:
+                        prev.globalCounts.pendingApprovals + (isApprovalReq ? 1 : 0),
+                      auditEntries:
+                        prev.globalCounts.auditEntries + (event.auditEntry ? 1 : 0),
+                    },
+                  }
+                : prev,
+            );
           }
         }
 
@@ -492,11 +545,17 @@ function KeyveilConsole() {
           if (fullSync) {
             void loadWorkspaceDataRef.current(undefined, { silent: true });
           } else {
+            const reqId = ++overviewReqIdRef.current;
             void api.overview
-              .get(selectedOrgIdRef.current || undefined)
+              .get({
+                organizationId: selectedOrgIdRef.current || undefined,
+                projectId: selectedProjectIdRef.current || undefined,
+              })
               .then((ov) => {
-                setOverview(ov);
-                if (ov.system) setSystem(ov.system);
+                if (reqId === overviewReqIdRef.current) {
+                  setOverview(ov);
+                  if (ov.system) setSystem(ov.system);
+                }
               })
               .catch(() => {
                 // Silent background refresh ignores transient errors
@@ -524,7 +583,8 @@ function KeyveilConsole() {
       connected: Boolean(user && activeDesktopProfile),
       serverName: activeDesktopProfile?.name ?? null,
       killSwitch: Boolean(activeSystem?.globalKillSwitch),
-      pendingApprovals: overview?.counts.pendingApprovals ?? 0,
+      pendingApprovals:
+        overview?.globalCounts?.pendingApprovals ?? overview?.counts.pendingApprovals ?? 0,
     });
   }, [desktopMode, user, activeDesktopProfile, system, overview]);
 
@@ -561,6 +621,7 @@ function KeyveilConsole() {
   }, [orgProjects, selectedProjectId, selectedEnv]);
 
   const handleSelectOrg = (orgId: string) => {
+    selectedOrgIdRef.current = orgId;
     setSelectedOrgId(orgId);
     try {
       localStorage.setItem(STORAGE_ORG_KEY, orgId);
@@ -569,22 +630,51 @@ function KeyveilConsole() {
     }
     const matching = allProjects.filter((p) => p.organizationId === orgId);
     const nextProjId = matching[0]?.id ?? '';
+    selectedProjectIdRef.current = nextProjId;
     setSelectedProjectId(nextProjId);
     try {
       localStorage.setItem(STORAGE_PROJECT_KEY, nextProjId);
     } catch {
       // ignore
     }
-    void loadWorkspaceData(orgId);
+    void loadWorkspaceData(orgId, undefined, nextProjId);
   };
 
   const handleSelectProject = (id: string) => {
+    selectedProjectIdRef.current = id;
     setSelectedProjectId(id);
     try {
       localStorage.setItem(STORAGE_PROJECT_KEY, id);
     } catch {
       // ignore
     }
+    const reqId = ++overviewReqIdRef.current;
+    setRefreshing(true);
+    void api.overview
+      .get({
+        organizationId: selectedOrgIdRef.current || undefined,
+        projectId: id || undefined,
+      })
+      .then((ov) => {
+        if (reqId === overviewReqIdRef.current) {
+          setOverview(ov);
+          if (ov.system) setSystem(ov.system);
+        }
+      })
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 401) return;
+        if (reqId === overviewReqIdRef.current) {
+          pushToast(
+            err instanceof ApiError ? err.message : 'Failed to load project telemetry',
+            'error',
+          );
+        }
+      })
+      .finally(() => {
+        if (reqId === overviewReqIdRef.current) {
+          setRefreshing(false);
+        }
+      });
   };
 
   const handleSelectEnv = (env: string) => {
@@ -627,6 +717,7 @@ function KeyveilConsole() {
       setQuickProjSlug('');
       setQuickProjDesc('');
       setQuickProjEnvs('dev, staging, prod');
+      selectedProjectIdRef.current = created.id;
       setSelectedProjectId(created.id);
       try {
         localStorage.setItem(STORAGE_PROJECT_KEY, created.id);
@@ -637,7 +728,7 @@ function KeyveilConsole() {
         `Created project "${created.name}" in ${selectedOrg?.name ?? 'organization'}`,
         'success',
       );
-      await loadWorkspaceData(selectedOrgId);
+      await loadWorkspaceData(selectedOrgId, undefined, created.id);
     } catch (err) {
       pushToast(err instanceof ApiError ? err.message : 'Failed to create project', 'error');
     } finally {
@@ -658,6 +749,8 @@ function KeyveilConsole() {
       setQuickOrgName('');
       setQuickOrgSlug('');
       setQuickOrgDesc('');
+      selectedOrgIdRef.current = created.id;
+      selectedProjectIdRef.current = '';
       setSelectedOrgId(created.id);
       setSelectedProjectId('');
       try {
@@ -667,7 +760,7 @@ function KeyveilConsole() {
         // ignore
       }
       pushToast(`Created organization "${created.name}"`, 'success');
-      await loadWorkspaceData(created.id);
+      await loadWorkspaceData(created.id, undefined, '');
     } catch (err) {
       pushToast(err instanceof ApiError ? err.message : 'Failed to create organization', 'error');
     } finally {
@@ -796,7 +889,18 @@ function KeyveilConsole() {
     );
   }
 
-  const pendingApprovalsCount = overview?.counts.pendingApprovals ?? 0;
+  const navCounts = {
+    secrets: overview?.counts.secrets ?? 0,
+    routes: overview?.counts.routes ?? 0,
+    agents: overview?.counts.agents ?? 0,
+    activeGrants: overview?.counts.activeGrants ?? 0,
+    migrationApps: overview?.counts.migrationAppsTotal ?? 0,
+    globalApprovals:
+      overview?.globalCounts?.pendingApprovals ?? overview?.counts.pendingApprovals ?? 0,
+    globalAuditEntries: overview?.globalCounts?.auditEntries ?? 0,
+    globalWebhooks: overview?.globalCounts?.webhooks ?? 0,
+  };
+  const pendingApprovalsCount = navCounts.globalApprovals;
   const degradedSecretsCount = overview?.alerts.degradedSecrets.length ?? 0;
   const isAdmin = user.role === 'admin';
 
@@ -824,6 +928,7 @@ function KeyveilConsole() {
       onSelectEnv={handleSelectEnv}
       pendingApprovalsCount={pendingApprovalsCount}
       degradedSecretsCount={degradedSecretsCount}
+      navCounts={navCounts}
       theme={theme}
       onToggleTheme={toggleTheme}
       onToggleKillSwitch={handleToggleKillSwitch}
@@ -883,6 +988,10 @@ function KeyveilConsole() {
               onRefresh={() => loadWorkspaceData()}
               onNavigate={setActiveNav}
               recentFlashIds={recentFlashIds}
+              organizationName={selectedOrg?.name}
+              projectName={activeProject?.name ?? null}
+              projectSlug={activeProject?.slug ?? null}
+              environment={selectedEnv}
             />
           )}
           {activeNav === 'secrets' && (

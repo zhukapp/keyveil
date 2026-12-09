@@ -29,6 +29,10 @@ interface OverviewViewProps {
   onRefresh: () => Promise<void>;
   onNavigate: (nav: NavSection) => void;
   recentFlashIds?: Set<string>;
+  organizationName?: string;
+  projectName?: string | null;
+  projectSlug?: string | null;
+  environment?: string;
 }
 
 export function OverviewView({
@@ -37,6 +41,10 @@ export function OverviewView({
   onRefresh,
   onNavigate,
   recentFlashIds,
+  organizationName,
+  projectName,
+  projectSlug,
+  environment,
 }: OverviewViewProps) {
   const { pushToast } = useToast();
   const [verifying, setVerifying] = useState(false);
@@ -107,6 +115,14 @@ export function OverviewView({
       ? Math.round((counts.migrationAppsCompleted / counts.migrationAppsTotal) * 100)
       : 0;
 
+  const scopedProjectName =
+    projectName !== undefined ? projectName : (overview?.scope?.projectName ?? null);
+  const isProjectScoped = Boolean(scopedProjectName);
+  const latestFlashAuditId = (overview?.recentAudit ?? []).find((entry) =>
+    recentFlashIds?.has(entry.id),
+  )?.id;
+  const hasTrafficFlash = Boolean(latestFlashAuditId);
+
   return (
     <div className="space-y-6 kv-animate-in">
       {/* Header */}
@@ -116,17 +132,71 @@ export function OverviewView({
             className="text-[11px] font-mono uppercase tracking-[0.14em]"
             style={{ color: 'var(--kv-emerald)' }}
           >
-            Vault Command Telemetry
+            {isProjectScoped ? 'Project Command Telemetry' : 'Organization Telemetry'}
           </div>
-          <h1 className="text-2xl font-bold tracking-tight mt-0.5" style={{ color: 'var(--kv-text)' }}>
-            Security Overview
-          </h1>
+          <div className="flex items-center gap-2.5 flex-wrap mt-0.5">
+            <h1 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--kv-text)' }}>
+              Security Overview
+            </h1>
+            {isProjectScoped ? (
+              <span
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs border"
+                style={{
+                  backgroundColor: 'var(--kv-emerald-soft)',
+                  borderColor: 'var(--kv-emerald-border)',
+                  color: 'var(--kv-emerald)',
+                }}
+                title={
+                  organizationName
+                    ? `${organizationName} / ${scopedProjectName}${projectSlug ? ` (${projectSlug})` : ''}`
+                    : (scopedProjectName ?? undefined)
+                }
+              >
+                <span
+                  className="h-1.5 w-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: 'var(--kv-emerald)' }}
+                />
+                <span className="font-semibold" style={{ color: 'var(--kv-text)' }}>
+                  {scopedProjectName}
+                </span>
+                {projectSlug && (
+                  <span
+                    className="font-mono text-[11px]"
+                    style={{ color: 'var(--kv-emerald)' }}
+                  >
+                    {projectSlug}
+                  </span>
+                )}
+              </span>
+            ) : organizationName ? (
+              <span
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs border"
+                style={{
+                  backgroundColor: 'var(--kv-surface-raised)',
+                  borderColor: 'var(--kv-border-strong)',
+                  color: 'var(--kv-text-secondary)',
+                }}
+              >
+                <span className="font-semibold" style={{ color: 'var(--kv-text)' }}>
+                  {organizationName}
+                </span>
+                <span className="font-mono text-[11px]" style={{ color: 'var(--kv-text-muted)' }}>
+                  org-wide
+                </span>
+              </span>
+            ) : null}
+          </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
             onClick={() => onNavigate('secrets')}
             className="kv-btn-primary"
+            title={
+              isProjectScoped && environment
+                ? `Manage secrets in ${scopedProjectName} (${environment})`
+                : undefined
+            }
           >
             <KeyRound className="h-4 w-4" />
             Manage Secrets
@@ -157,7 +227,7 @@ export function OverviewView({
         <button
           type="button"
           onClick={() => onNavigate('secrets')}
-          className="kv-card p-4 text-left transition-all hover:translate-y-[-1px]"
+          className="kv-card kv-kpi-card p-4 text-left"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-mono uppercase tracking-wider" style={{ color: 'var(--kv-text-muted)' }}>
@@ -173,14 +243,36 @@ export function OverviewView({
               {formatNumber(counts.routes)} {counts.routes === 1 ? 'route' : 'routes'}
             </span>
           </div>
-          <div className="mt-2 text-xs flex items-center gap-1.5" style={{ color: 'var(--kv-text-secondary)' }}>
-            <GitBranch className="h-3.5 w-3.5 shrink-0" />
-            <span>
-              {formatNumber(counts.organizations ?? 1)}{' '}
-              {(counts.organizations ?? 1) === 1 ? 'org' : 'orgs'} ·{' '}
-              {formatNumber(counts.projects)}{' '}
-              {counts.projects === 1 ? 'project' : 'projects'}
-            </span>
+          <div
+            className="mt-2 text-xs flex items-center gap-1.5 min-w-0"
+            style={{ color: 'var(--kv-text-secondary)' }}
+            title={
+              isProjectScoped && organizationName
+                ? `${organizationName} · ${projectSlug ?? scopedProjectName}`
+                : undefined
+            }
+          >
+            {isProjectScoped ? (
+              <>
+                <FolderGit2 className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--kv-emerald)' }} />
+                <span className="truncate">
+                  Scoped to{' '}
+                  <span className="font-medium" style={{ color: 'var(--kv-text)' }}>
+                    {scopedProjectName}
+                  </span>
+                </span>
+              </>
+            ) : (
+              <>
+                <GitBranch className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {formatNumber(counts.organizations ?? 1)}{' '}
+                  {(counts.organizations ?? 1) === 1 ? 'org' : 'orgs'} ·{' '}
+                  {formatNumber(counts.projects)}{' '}
+                  {counts.projects === 1 ? 'project' : 'projects'}
+                </span>
+              </>
+            )}
           </div>
         </button>
 
@@ -188,7 +280,7 @@ export function OverviewView({
         <button
           type="button"
           onClick={() => onNavigate('agents')}
-          className="kv-card p-4 text-left transition-all hover:translate-y-[-1px]"
+          className="kv-card kv-kpi-card p-4 text-left"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-mono uppercase tracking-wider" style={{ color: 'var(--kv-text-muted)' }}>
@@ -213,7 +305,7 @@ export function OverviewView({
         <button
           type="button"
           onClick={() => onNavigate('audit')}
-          className="kv-card p-4 text-left transition-all hover:translate-y-[-1px]"
+          className="kv-card kv-kpi-card p-4 text-left"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-mono uppercase tracking-wider" style={{ color: 'var(--kv-text-muted)' }}>
@@ -222,7 +314,10 @@ export function OverviewView({
             <Activity className="h-4 w-4" style={{ color: 'var(--kv-emerald)' }} />
           </div>
           <div className="mt-2.5 flex items-baseline gap-2.5">
-            <span className="text-3xl font-bold kv-tabular" style={{ color: 'var(--kv-text)' }}>
+            <span
+              key={hasTrafficFlash ? latestFlashAuditId : 'steady'}
+              className={`text-3xl font-bold kv-tabular text-[var(--kv-text)] ${hasTrafficFlash ? 'kv-kpi-tick' : ''}`}
+            >
               {formatNumber(traffic.totalRequests)}
             </span>
             <span className="text-xs font-mono kv-tabular" style={{ color: 'var(--kv-emerald)' }}>
@@ -246,7 +341,7 @@ export function OverviewView({
         </button>
 
         {/* Pending Approvals & Migration */}
-        <div className="kv-card p-4 flex flex-col justify-between">
+        <div className="kv-card kv-kpi-card p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-mono uppercase tracking-wider" style={{ color: 'var(--kv-text-muted)' }}>
               HITL &amp; Migration
@@ -543,7 +638,25 @@ export function OverviewView({
               Recent Security &amp; Proxy Events
             </h2>
             <p className="text-xs mt-0.5" style={{ color: 'var(--kv-text-muted)' }}>
-              Live cryptographic audit trail across Control Plane and Data Plane operations.
+              {isProjectScoped ? (
+                <>
+                  Recent proxy &amp; vault events for{' '}
+                  <span className="font-medium" style={{ color: 'var(--kv-text-secondary)' }}>
+                    {scopedProjectName}
+                  </span>
+                  .{' '}
+                </>
+              ) : (
+                <>Live cryptographic audit trail across Control Plane and Data Plane operations. </>
+              )}
+              <button
+                type="button"
+                onClick={() => onNavigate('audit')}
+                className="font-medium hover:underline"
+                style={{ color: 'var(--kv-cyan)' }}
+              >
+                View all global audit logs →
+              </button>
             </p>
           </div>
           <button
@@ -580,11 +693,41 @@ export function OverviewView({
                 <tr>
                   <td
                     colSpan={7}
-                    className="py-10 text-center text-xs"
+                    className="py-10 px-4 text-center text-xs"
                     style={{ color: 'var(--kv-text-muted)' }}
                   >
-                    No security or proxy events recorded yet. Create a secret and test a route to
-                    populate the hash-chained audit trail.
+                    <div className="max-w-md mx-auto space-y-2">
+                      <div>
+                        {isProjectScoped ? (
+                          <>
+                            No proxy or vault events recorded for{' '}
+                            <span
+                              className="font-medium"
+                              style={{ color: 'var(--kv-text-secondary)' }}
+                            >
+                              {scopedProjectName}
+                            </span>{' '}
+                            yet. Create a secret and test a route to populate this project&apos;s
+                            hash-chained audit trail.
+                          </>
+                        ) : (
+                          <>
+                            No security or proxy events recorded yet. Create a secret and test a
+                            route to populate the hash-chained audit trail.
+                          </>
+                        )}
+                      </div>
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('audit')}
+                          className="font-medium hover:underline"
+                          style={{ color: 'var(--kv-cyan)' }}
+                        >
+                          View all global audit logs →
+                        </button>
+                      </div>
+                    </div>
                   </td>
                 </tr>
               ) : (
