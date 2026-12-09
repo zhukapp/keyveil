@@ -17,7 +17,9 @@ import type {
 } from '@keyveil/shared';
 import {
   Activity,
+  ArrowLeft,
   Bot,
+  Building2,
   Check,
   CheckSquare,
   ChevronDown,
@@ -26,7 +28,9 @@ import {
   FolderPlus,
   GitBranch,
   Globe,
+  Keyboard,
   KeyRound,
+  Laptop,
   LogOut,
   Menu,
   Moon,
@@ -40,12 +44,23 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   Sun,
+  Users,
   X,
 } from 'lucide-react';
 import { KeyveilLogo } from './Logo';
 import { RoleBadge } from './Badges';
 import { ConfirmDialog } from './Modal';
 import type { DesktopServerProfile } from '../lib/desktop';
+import {
+  formatOrgShortcut,
+  getModifierDisplayName,
+  getModifierSymbol,
+  isEditableEventTarget,
+  isMacPlatform,
+  matchesModifierExact,
+  matchesPrimaryModifier,
+  useKeybindings,
+} from '../lib/keybindings';
 import type { ThemeMode } from '../lib/theme';
 
 export type NavSection =
@@ -57,6 +72,20 @@ export type NavSection =
   | 'audit'
   | 'migrations'
   | 'settings';
+
+export type SettingsSection =
+  | 'organizations'
+  | 'projects'
+  | 'tokens'
+  | 'users'
+  | 'crypto'
+  | 'runtime'
+  | 'shortcuts';
+
+export interface SettingsSidebarCounts {
+  operatorTokens?: number;
+  users?: number;
+}
 
 export interface SidebarNavCounts {
   secrets?: number;
@@ -87,6 +116,10 @@ interface AppShellProps {
   pendingApprovalsCount: number;
   degradedSecretsCount: number;
   navCounts?: SidebarNavCounts;
+  activeSettingsSection?: SettingsSection;
+  onSelectSettingsSection?: (section: SettingsSection) => void;
+  onExitSettings?: () => void;
+  settingsCounts?: SettingsSidebarCounts;
   theme: ThemeMode;
   onToggleTheme: () => void;
   onToggleKillSwitch: (nextState: boolean) => Promise<void>;
@@ -128,6 +161,70 @@ const GLOBAL_NAV_META: Array<{
 ];
 
 const ALL_NAV_ITEMS = [...PROJECT_NAV_ITEMS, ...GLOBAL_NAV_META];
+
+const SETTINGS_NAV_ITEMS: Array<{
+  id: SettingsSection;
+  label: string;
+  group: 'workspaces' | 'security' | 'app';
+  icon: typeof Settings;
+  keywords: string;
+}> = [
+  {
+    id: 'organizations',
+    label: 'Organizations',
+    group: 'workspaces',
+    icon: Building2,
+    keywords: 'org tenant workspace slug create delete',
+  },
+  {
+    id: 'projects',
+    label: 'Vault Projects',
+    group: 'workspaces',
+    icon: FolderGit2,
+    keywords: 'project dek environment dev staging prod',
+  },
+  {
+    id: 'tokens',
+    label: 'Operator Tokens',
+    group: 'security',
+    icon: Laptop,
+    keywords: 'kvo desktop macos cli token api access revoke',
+  },
+  {
+    id: 'users',
+    label: 'Users & RBAC',
+    group: 'security',
+    icon: Users,
+    keywords: 'operator admin secret_writer approver auditor role password',
+  },
+  {
+    id: 'crypto',
+    label: 'Crypto & KEK Ring',
+    group: 'security',
+    icon: KeyRound,
+    keywords: 'encryption master key kek dek rewrap rotation write-only aes hkdf',
+  },
+  {
+    id: 'runtime',
+    label: 'Runtime & Tips',
+    group: 'app',
+    icon: SlidersHorizontal,
+    keywords: 'max body size mb rate limit rpm server version dismissed tips restore',
+  },
+  {
+    id: 'shortcuts',
+    label: 'Keyboard Shortcuts',
+    group: 'app',
+    icon: Keyboard,
+    keywords: 'hotkey keybinding legend command option ctrl macos drag reorder',
+  },
+];
+
+const SETTINGS_GROUPS: Array<{ id: 'workspaces' | 'security' | 'app'; label: string }> = [
+  { id: 'workspaces', label: 'Workspaces' },
+  { id: 'security', label: 'Access & Security' },
+  { id: 'app', label: 'System & App' },
+];
 
 const GLOBAL_NAV_SET = new Set<NavSection>(['approvals', 'audit', 'settings']);
 
@@ -293,6 +390,10 @@ export function AppShell({
   pendingApprovalsCount,
   degradedSecretsCount,
   navCounts,
+  activeSettingsSection = 'organizations',
+  onSelectSettingsSection,
+  onExitSettings,
+  settingsCounts,
   theme,
   onToggleTheme,
   onToggleKillSwitch,
@@ -317,13 +418,17 @@ export function AppShell({
   // Popover state (mutually exclusive)
   const [openMenu, setOpenMenu] = useState<'none' | 'server' | 'account' | 'project'>('none');
   const [projectSearch, setProjectSearch] = useState('');
+  const [settingsSearch, setSettingsSearch] = useState('');
   const [tooltip, setTooltip] = useState<RailTooltipState | null>(null);
   const [orgDrag, setOrgDrag] = useState<OrgDragState | null>(null);
+  const [keybindings] = useKeybindings();
+  const mac = isMacPlatform();
 
   const serverWrapRef = useRef<HTMLDivElement | null>(null);
   const accountWrapRef = useRef<HTMLDivElement | null>(null);
   const projectWrapRef = useRef<HTMLDivElement | null>(null);
   const projectSearchRef = useRef<HTMLInputElement | null>(null);
+  const settingsSearchRef = useRef<HTMLInputElement | null>(null);
   const orgRailListRef = useRef<HTMLDivElement | null>(null);
   const orgTileWrapRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const suppressOrgClickRef = useRef<string | null>(null);
@@ -332,6 +437,9 @@ export function AppShell({
   const isKillOn = Boolean(system?.globalKillSwitch);
   const isAdmin = user.role === 'admin';
   const isGlobalView = GLOBAL_NAV_SET.has(activeNav);
+  const isSettingsView = activeNav === 'settings';
+  const activeSettingsMeta =
+    SETTINGS_NAV_ITEMS.find((i) => i.id === activeSettingsSection) ?? SETTINGS_NAV_ITEMS[0];
 
   // Keep each organization's accent color stable even when dragged to a new slot
   const orgAccentById = useMemo(() => {
@@ -477,33 +585,105 @@ export function AppShell({
     };
   }, [openMenu, drawerOpen]);
 
-  // Alt+1..Alt+9 instant Organization switching
+  // Clear contextual settings filter when leaving Settings
   useEffect(() => {
-    if (organizations.length <= 1) return;
+    if (!isSettingsView && settingsSearch) {
+      setSettingsSearch('');
+    }
+  }, [isSettingsView, settingsSearch]);
+
+  // Global keyboard shortcuts (configurable via Settings -> Keyboard Shortcuts)
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
+      if (isEditableEventTarget(e.target)) return;
+
+      // 1. Focus contextual Settings search on '/' while inside Settings
+      if (isSettingsView && e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.requestAnimationFrame(() => {
+          settingsSearchRef.current?.focus();
+          settingsSearchRef.current?.select();
+        });
         return;
       }
-      const digit = Number(e.key);
-      if (digit >= 1 && digit <= 9) {
-        const org = organizations[digit - 1];
-        if (org && org.id !== selectedOrgId) {
+
+      // 2. Open / Toggle Settings (Cmd+, on macOS, Ctrl+, elsewhere)
+      if (keybindings.enableOpenSettings && e.key === ',' && matchesPrimaryModifier(e, { mac })) {
+        e.preventDefault();
+        setOpenMenu('none');
+        if (activeNav === 'settings') {
+          if (onExitSettings) {
+            onExitSettings();
+          } else {
+            onSelectNav('overview');
+          }
+        } else {
+          onSelectNav('settings');
+        }
+        return;
+      }
+
+      // 3. Emergency Kill Switch confirmation dialog (Cmd+Shift+K / Ctrl+Shift+K, Admin only)
+      if (
+        isAdmin &&
+        keybindings.enableKillShortcut &&
+        e.key.toLowerCase() === 'k' &&
+        matchesPrimaryModifier(e, { mac, shift: true })
+      ) {
+        e.preventDefault();
+        setOpenMenu('none');
+        setKillConfirmOpen(true);
+        return;
+      }
+
+      // 4. Refresh Telemetry (Cmd+R in Desktop app; Shift+R in browser)
+      if (keybindings.enableManualRefresh && onManualRefresh) {
+        const isDesktopRefresh =
+          isDesktop && e.key.toLowerCase() === 'r' && matchesPrimaryModifier(e, { mac });
+        const isBrowserRefresh =
+          !isDesktop && e.key === 'R' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
+        if (isDesktopRefresh || isBrowserRefresh) {
           e.preventDefault();
-          onSelectOrg(org.id);
+          onManualRefresh();
+          return;
+        }
+      }
+
+      // 5. Numeric Organization Quick-Switch (default Cmd+1..Cmd+9 on macOS, configurable in Settings)
+      if (
+        organizations.length > 1 &&
+        keybindings.enableOrgSwitch &&
+        matchesModifierExact(e, keybindings.orgSwitchModifier)
+      ) {
+        const digit = Number(e.key);
+        if (digit >= 1 && digit <= 9) {
+          const org = organizations[digit - 1];
+          if (org) {
+            e.preventDefault();
+            if (org.id !== selectedOrgId) {
+              onSelectOrg(org.id);
+            }
+          }
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [organizations, selectedOrgId, onSelectOrg]);
+  }, [
+    organizations,
+    selectedOrgId,
+    onSelectOrg,
+    keybindings,
+    mac,
+    isDesktop,
+    isAdmin,
+    isSettingsView,
+    activeNav,
+    onSelectNav,
+    onExitSettings,
+    onManualRefresh,
+  ]);
 
   const showRailTooltip = (
     el: HTMLElement,
@@ -537,7 +717,14 @@ export function AppShell({
     e: ReactKeyboardEvent<HTMLButtonElement>,
     idx: number,
   ) => {
-    if (!e.altKey || !e.shiftKey) return;
+    if (!keybindings.enableDragReorder) return;
+    const reorderMod =
+      keybindings.orgSwitchModifier === 'off'
+        ? mac
+          ? 'meta'
+          : 'ctrl'
+        : keybindings.orgSwitchModifier;
+    if (!matchesModifierExact(e, reorderMod, { shift: true })) return;
     if (e.key === 'ArrowUp') {
       e.preventDefault();
       moveOrgByOffset(idx, -1);
@@ -552,7 +739,9 @@ export function AppShell({
     orgId: string,
     fromIndex: number,
   ) => {
-    if (!onReorderOrganizations || organizations.length <= 1) return;
+    if (!keybindings.enableDragReorder || !onReorderOrganizations || organizations.length <= 1) {
+      return;
+    }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
     const btn = e.currentTarget;
@@ -1146,11 +1335,16 @@ export function AppShell({
                         type="button"
                         className={`kv-org-tile ${active ? 'kv-org-tile-snake' : ''}`}
                         style={{
-                          touchAction: organizations.length > 1 ? 'none' : undefined,
+                          touchAction:
+                            keybindings.enableDragReorder && organizations.length > 1
+                              ? 'none'
+                              : undefined,
                           cursor:
                             orgDrag !== null
                               ? 'grabbing'
-                              : organizations.length > 1 && onReorderOrganizations
+                              : keybindings.enableDragReorder &&
+                                  organizations.length > 1 &&
+                                  onReorderOrganizations
                                 ? 'grab'
                                 : 'pointer',
                         }}
@@ -1170,7 +1364,7 @@ export function AppShell({
                             e.currentTarget,
                             org.name,
                             `${projCount} ${projCount === 1 ? 'project' : 'projects'} · ${org.slug}`,
-                            idx < 9 ? `⌥${idx + 1}` : undefined,
+                            formatOrgShortcut(keybindings, idx, mac) ?? undefined,
                           )
                         }
                         onMouseLeave={hideRailTooltip}
@@ -1179,7 +1373,7 @@ export function AppShell({
                             e.currentTarget,
                             org.name,
                             `${projCount} ${projCount === 1 ? 'project' : 'projects'} · ${org.slug}`,
-                            idx < 9 ? `⌥${idx + 1}` : undefined,
+                            formatOrgShortcut(keybindings, idx, mac) ?? undefined,
                           )
                         }
                         onBlur={hideRailTooltip}
@@ -1364,6 +1558,7 @@ export function AppShell({
                         e.currentTarget,
                         'Settings & RBAC',
                         'Global users & tokens',
+                        keybindings.enableOpenSettings ? `${mac ? '⌘' : 'Ctrl+'},` : undefined,
                       )
                     }
                     onMouseLeave={hideRailTooltip}
@@ -1372,6 +1567,7 @@ export function AppShell({
                         e.currentTarget,
                         'Settings & RBAC',
                         'Global users & tokens',
+                        keybindings.enableOpenSettings ? `${mac ? '⌘' : 'Ctrl+'},` : undefined,
                       )
                     }
                     onBlur={hideRailTooltip}
@@ -1416,58 +1612,317 @@ export function AppShell({
               </div>
             </div>
 
-            {/* Right Second Pane (224px): Rich Org Heading + Project Scope + Project Nav */}
-            <div className="kv-project-pane" aria-label="Project scope and navigation">
-              {/* Req #7: Rich Organization Heading Card */}
-              <div
-                className="kv-org-heading-card px-3 pt-3 pb-2.5 border-b shrink-0"
-                style={
-                  {
-                    '--active-org-accent': activeOrgAccent.accent,
-                    '--active-org-soft': activeOrgAccent.soft,
-                    '--active-org-border': activeOrgAccent.border,
-                    '--active-org-glow': activeOrgAccent.glow,
-                    borderColor: 'var(--kv-border)',
-                  } as CSSProperties
-                }
-              >
-                {/* Row 1: Org accent square + bold name + shortcut chip + mobile close */}
-                <div className="flex items-center justify-between gap-1.5 min-h-[22px]">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="h-2.5 w-2.5 rounded-[3px] shrink-0"
-                      style={{
-                        backgroundColor: activeOrgAccent.accent,
-                        boxShadow: `0 0 8px ${activeOrgAccent.glow}`,
-                      }}
-                    />
-                    <span
-                      className="text-[13.5px] font-bold tracking-tight truncate"
-                      style={{ color: 'var(--kv-text)' }}
-                      title={activeOrg?.name ?? 'Organization'}
-                    >
-                      {activeOrg?.name ?? 'Organization'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    {activeOrg && activeOrgIndex < 9 && (
-                      <span
-                        className="text-[9.5px] font-mono font-semibold px-1.5 py-[1px] rounded border select-none"
+            {/* Right Second Pane (224px): Contextual Settings Sidebar OR Project Scope + Nav */}
+            <div
+              className="kv-project-pane"
+              aria-label={isSettingsView ? 'Settings sections' : 'Project scope and navigation'}
+            >
+              {isSettingsView ? (
+                <>
+                  {/* Contextual Settings Header: Back to Project + Quick Search */}
+                  <div
+                    className="px-3 pt-3 pb-2.5 border-b shrink-0 space-y-2.5"
+                    style={{
+                      borderColor: 'var(--kv-border)',
+                      backgroundColor: 'var(--kv-canvas-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawerOpen(false);
+                          if (onExitSettings) {
+                            onExitSettings();
+                          } else {
+                            onSelectNav('overview');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11.5px] font-medium transition-colors hover:bg-white/5 min-w-0"
+                        style={{
+                          backgroundColor: 'var(--kv-surface)',
+                          borderColor: 'var(--kv-border-strong)',
+                          color: 'var(--kv-text-secondary)',
+                        }}
+                        title={`Return to ${activeProject?.name ?? activeOrg?.name ?? 'Console'}`}
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">
+                          Back to {activeProject?.name ?? activeOrg?.name ?? 'Console'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="kv-drawer-close-btn h-6 w-6 rounded-md border items-center justify-center shrink-0"
+                        style={{
+                          borderColor: 'var(--kv-border)',
+                          backgroundColor: 'var(--kv-inset)',
+                          color: 'var(--kv-text-muted)',
+                        }}
+                        onClick={() => setDrawerOpen(false)}
+                        aria-label="Close navigation drawer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="relative">
+                      <Search
+                        className="h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                        style={{ color: 'var(--kv-text-muted)' }}
+                      />
+                      <input
+                        ref={settingsSearchRef}
+                        type="text"
+                        value={settingsSearch}
+                        onChange={(e) => setSettingsSearch(e.target.value)}
+                        placeholder="Filter settings…"
+                        aria-label="Filter settings sections"
+                        className="w-full rounded-lg border pl-7 pr-6 py-1.5 text-xs focus:outline-none"
                         style={{
                           backgroundColor: 'var(--kv-inset)',
                           borderColor: 'var(--kv-border)',
-                          color: 'var(--kv-text-muted)',
+                          color: 'var(--kv-text)',
                         }}
-                        title={`Switch shortcut: Option+${activeOrgIndex + 1}`}
-                      >
-                        ⌥{activeOrgIndex + 1}
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      className="kv-drawer-close-btn h-6 w-6 rounded-md border items-center justify-center shrink-0"
-                      style={{
+                      />
+                      {settingsSearch ? (
+                        <button
+                          type="button"
+                          onClick={() => setSettingsSearch('')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded"
+                          style={{ color: 'var(--kv-text-muted)' }}
+                          aria-label="Clear settings filter"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      ) : (
+                        <span
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-[9.5px] font-mono px-1 rounded border pointer-events-none"
+                          style={{
+                            backgroundColor: 'var(--kv-surface)',
+                            borderColor: 'var(--kv-border)',
+                            color: 'var(--kv-text-muted)',
+                          }}
+                        >
+                          /
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Contextual Grouped Settings Navigation */}
+                  <nav className="flex-1 min-h-0 overflow-y-auto px-2.5 py-3 space-y-4">
+                    {(() => {
+                      const q = settingsSearch.trim().toLowerCase();
+                      const visibleItems = q
+                        ? SETTINGS_NAV_ITEMS.filter(
+                            (item) =>
+                              item.label.toLowerCase().includes(q) ||
+                              item.keywords.includes(q),
+                          )
+                        : SETTINGS_NAV_ITEMS;
+
+                      if (visibleItems.length === 0) {
+                        return (
+                          <div
+                            className="px-2.5 py-6 text-center text-xs"
+                            style={{ color: 'var(--kv-text-muted)' }}
+                          >
+                            No settings matching &ldquo;{settingsSearch}&rdquo;
+                          </div>
+                        );
+                      }
+
+                      const getSettingsBadge = (
+                        sectionId: SettingsSection,
+                      ): { label: string; tone: 'neutral' | 'emerald' | 'cyan' } | null => {
+                        switch (sectionId) {
+                          case 'organizations':
+                            return { label: String(organizations.length), tone: 'neutral' };
+                          case 'projects':
+                            return {
+                              label: String((allProjects ?? projects).length),
+                              tone: 'neutral',
+                            };
+                          case 'tokens':
+                            return settingsCounts?.operatorTokens != null
+                              ? { label: String(settingsCounts.operatorTokens), tone: 'neutral' }
+                              : null;
+                          case 'users':
+                            return settingsCounts?.users != null
+                              ? { label: String(settingsCounts.users), tone: 'neutral' }
+                              : null;
+                          case 'crypto':
+                            return {
+                              label: system?.activeMasterKeyVersion ?? 'v1',
+                              tone: 'cyan',
+                            };
+                          case 'shortcuts': {
+                            const activeMod =
+                              !keybindings.enableOrgSwitch ||
+                              keybindings.orgSwitchModifier === 'off'
+                                ? 'Off'
+                                : getModifierSymbol(keybindings.orgSwitchModifier, mac);
+                            return {
+                              label: activeMod,
+                              tone: activeMod === 'Off' ? 'neutral' : 'emerald',
+                            };
+                          }
+                          default:
+                            return null;
+                        }
+                      };
+
+                      return SETTINGS_GROUPS.map((group) => {
+                        const groupItems = visibleItems.filter((i) => i.group === group.id);
+                        if (groupItems.length === 0) return null;
+                        return (
+                          <div key={group.id}>
+                            <div
+                              className="px-2.5 pb-1.5 text-[9.5px] font-mono font-semibold uppercase tracking-[0.14em]"
+                              style={{ color: 'var(--kv-text-muted)' }}
+                            >
+                              {group.label}
+                            </div>
+                            <div className="space-y-0.5">
+                              {groupItems.map((item) => {
+                                const Icon = item.icon;
+                                const active = activeSettingsSection === item.id;
+                                const badge = getSettingsBadge(item.id);
+                                return (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => {
+                                      onSelectSettingsSection?.(item.id);
+                                      setDrawerOpen(false);
+                                    }}
+                                    className={`kv-nav-item-motion w-full flex items-center justify-between gap-2 px-2.5 py-[7px] rounded-lg text-[13px] text-left ${
+                                      active ? 'is-active' : ''
+                                    }`}
+                                    style={{
+                                      backgroundColor: active
+                                        ? 'var(--kv-emerald-soft)'
+                                        : 'transparent',
+                                      color: active
+                                        ? 'var(--kv-emerald)'
+                                        : 'var(--kv-text-secondary)',
+                                      fontWeight: active ? 600 : 500,
+                                      border: active
+                                        ? '1px solid var(--kv-emerald-border)'
+                                        : '1px solid transparent',
+                                    }}
+                                  >
+                                    <span className="flex items-center gap-2.5 min-w-0">
+                                      <Icon className="kv-nav-icon h-[15px] w-[15px] shrink-0" />
+                                      <span className="truncate">{item.label}</span>
+                                    </span>
+                                    {badge && (
+                                      <span
+                                        className="kv-badge-pop inline-flex items-center justify-center px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold kv-tabular leading-none shrink-0"
+                                        style={{
+                                          backgroundColor:
+                                            badge.tone === 'emerald'
+                                              ? 'var(--kv-emerald-soft)'
+                                              : badge.tone === 'cyan'
+                                                ? 'var(--kv-cyan-soft)'
+                                                : active
+                                                  ? 'rgba(16, 185, 129, 0.16)'
+                                                  : 'var(--kv-inset)',
+                                          border: `1px solid ${
+                                            badge.tone === 'emerald'
+                                              ? 'var(--kv-emerald-border)'
+                                              : badge.tone === 'cyan'
+                                                ? 'var(--kv-cyan-border)'
+                                                : active
+                                                  ? 'var(--kv-emerald-border)'
+                                                  : 'var(--kv-border)'
+                                          }`,
+                                          color:
+                                            badge.tone === 'emerald'
+                                              ? 'var(--kv-emerald)'
+                                              : badge.tone === 'cyan'
+                                                ? 'var(--kv-cyan)'
+                                                : active
+                                                  ? 'var(--kv-emerald)'
+                                                  : 'var(--kv-text-secondary)',
+                                        }}
+                                      >
+                                        <span className="kv-pill-text">{badge.label}</span>
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      });
+                    })()}
+                  </nav>
+                </>
+              ) : (
+                <>
+                  {/* Req #7: Rich Organization Heading Card */}
+                  <div
+                    className="kv-org-heading-card px-3 pt-3 pb-2.5 border-b shrink-0"
+                    style={
+                      {
+                        '--active-org-accent': activeOrgAccent.accent,
+                        '--active-org-soft': activeOrgAccent.soft,
+                        '--active-org-border': activeOrgAccent.border,
+                        '--active-org-glow': activeOrgAccent.glow,
                         borderColor: 'var(--kv-border)',
+                      } as CSSProperties
+                    }
+                  >
+                    {/* Row 1: Org accent square + bold name + shortcut chip + mobile close */}
+                    <div className="flex items-center justify-between gap-1.5 min-h-[22px]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="h-2.5 w-2.5 rounded-[3px] shrink-0"
+                          style={{
+                            backgroundColor: activeOrgAccent.accent,
+                            boxShadow: `0 0 8px ${activeOrgAccent.glow}`,
+                          }}
+                        />
+                        <span
+                          className="text-[13.5px] font-bold tracking-tight truncate"
+                          style={{ color: 'var(--kv-text)' }}
+                          title={activeOrg?.name ?? 'Organization'}
+                        >
+                          {activeOrg?.name ?? 'Organization'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {(() => {
+                          const orgShortcut = activeOrg
+                            ? formatOrgShortcut(keybindings, activeOrgIndex, mac)
+                            : null;
+                          if (!orgShortcut) return null;
+                          return (
+                            <span
+                              className="text-[9.5px] font-mono font-semibold px-1.5 py-[1px] rounded border select-none"
+                              style={{
+                                backgroundColor: 'var(--kv-inset)',
+                                borderColor: 'var(--kv-border)',
+                                color: 'var(--kv-text-muted)',
+                              }}
+                              title={`Switch shortcut: ${getModifierDisplayName(
+                                keybindings.orgSwitchModifier,
+                                mac,
+                              )}+${activeOrgIndex + 1} (configure in Settings → Keyboard Shortcuts)`}
+                            >
+                              {orgShortcut}
+                            </span>
+                          );
+                        })()}
+                        <button
+                          type="button"
+                          className="kv-drawer-close-btn h-6 w-6 rounded-md border items-center justify-center shrink-0"
+                          style={{
+                            borderColor: 'var(--kv-border)',
                         backgroundColor: 'var(--kv-inset)',
                         color: 'var(--kv-text-muted)',
                       }}
@@ -1825,6 +2280,8 @@ export function AppShell({
                   })}
                 </div>
               </nav>
+                </>
+              )}
             </div>
           </div>
 
@@ -2157,7 +2614,9 @@ export function AppShell({
                   title="Global console across all organizations"
                 >
                   <Globe className="h-3 w-3 shrink-0" />
-                  <span className="kv-pill-text">Global Vault</span>
+                  <span className="kv-pill-text">
+                    {isSettingsView ? `Settings · ${activeSettingsMeta.label}` : 'Global Vault'}
+                  </span>
                 </span>
               ) : (
                 activeProject && (

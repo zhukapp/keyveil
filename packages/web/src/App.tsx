@@ -19,7 +19,12 @@ import {
 import { subscribeLiveEvents } from './lib/live';
 import { parseCsvList, slugify } from './lib/format';
 import { useTheme } from './lib/theme';
-import { AppShell, type NavSection } from './components/AppShell';
+import {
+  AppShell,
+  type NavSection,
+  type SettingsSection,
+  type SettingsSidebarCounts,
+} from './components/AppShell';
 import { EmptyState } from './components/EmptyState';
 import { KeyveilLogo } from './components/Logo';
 import { Modal } from './components/Modal';
@@ -99,6 +104,20 @@ function KeyveilConsole() {
 
   // Navigation & Global Workspace Context
   const [activeNav, setActiveNav] = useState<NavSection>('overview');
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('organizations');
+  const [settingsCounts, setSettingsCounts] = useState<SettingsSidebarCounts>({});
+  const lastNonSettingsNavRef = useRef<NavSection>('overview');
+
+  const handleSelectNav = useCallback((nav: NavSection) => {
+    if (nav !== 'settings') {
+      lastNonSettingsNavRef.current = nav;
+    }
+    setActiveNav(nav);
+  }, []);
+
+  const handleExitSettings = useCallback(() => {
+    setActiveNav(lastNonSettingsNavRef.current);
+  }, []);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [orgOrderIds, setOrgOrderIds] = useState<string[]>(() => readSavedOrgOrder('browser'));
   const [allProjects, setAllProjects] = useState<Project[]>([]);
@@ -235,6 +254,7 @@ function KeyveilConsole() {
       setAllProjects([]);
       setOverview(null);
       setSystem(null);
+      setSettingsCounts({});
 
       try {
         const status = await api.auth.status();
@@ -862,6 +882,7 @@ function KeyveilConsole() {
     setOverview(null);
     setOrganizations([]);
     setAllProjects([]);
+    setSettingsCounts({});
     pushToast('Signed out cleanly', 'info');
   };
 
@@ -974,7 +995,11 @@ function KeyveilConsole() {
   return (
     <AppShell
       activeNav={activeNav}
-      onSelectNav={setActiveNav}
+      onSelectNav={handleSelectNav}
+      activeSettingsSection={settingsSection}
+      onSelectSettingsSection={setSettingsSection}
+      onExitSettings={handleExitSettings}
+      settingsCounts={settingsCounts}
       user={user}
       system={system ?? overview?.system ?? null}
       organizations={orderedOrganizations}
@@ -1032,7 +1057,10 @@ function KeyveilConsole() {
             secondaryAction={
               <button
                 type="button"
-                onClick={() => setActiveNav('settings')}
+                onClick={() => {
+                  setSettingsSection('organizations');
+                  handleSelectNav('settings');
+                }}
                 className="kv-btn-secondary"
               >
                 Open Settings &amp; Organizations
@@ -1047,7 +1075,7 @@ function KeyveilConsole() {
               overview={overview}
               loading={refreshing}
               onRefresh={() => loadWorkspaceData()}
-              onNavigate={setActiveNav}
+              onNavigate={handleSelectNav}
               recentFlashIds={recentFlashIds}
               organizationName={selectedOrg?.name}
               projectName={activeProject?.name ?? null}
@@ -1107,12 +1135,14 @@ function KeyveilConsole() {
           )}
           {activeNav === 'settings' && (
             <SettingsView
+              activeSection={settingsSection}
               currentUser={user}
               system={system ?? overview?.system ?? null}
               organizations={orderedOrganizations}
               selectedOrgId={selectedOrgId}
               projects={allProjects}
               onRefreshGlobal={() => loadWorkspaceData()}
+              onCountsLoaded={setSettingsCounts}
             />
           )}
         </div>
