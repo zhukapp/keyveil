@@ -38,6 +38,46 @@ import { SettingsView } from './views/SettingsView';
 const STORAGE_ORG_KEY = 'keyveil_org_id';
 const STORAGE_PROJECT_KEY = 'keyveil_project_id';
 const STORAGE_ENV_KEY = 'keyveil_env';
+const STORAGE_ORG_ORDER_PREFIX = 'keyveil_org_order:';
+
+function readSavedOrgOrder(scopeKey: string): string[] {
+  try {
+    const raw = localStorage.getItem(`${STORAGE_ORG_ORDER_PREFIX}${scopeKey}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedOrgOrder(scopeKey: string, ids: string[]): void {
+  try {
+    localStorage.setItem(`${STORAGE_ORG_ORDER_PREFIX}${scopeKey}`, JSON.stringify(ids));
+  } catch {
+    // ignore storage quota / privacy errors
+  }
+}
+
+function applySavedOrgOrder(orgs: Organization[], savedIds: string[]): Organization[] {
+  if (savedIds.length === 0 || orgs.length <= 1) return orgs;
+  const byId = new Map(orgs.map((o) => [o.id, o]));
+  const ordered: Organization[] = [];
+  const seen = new Set<string>();
+  for (const id of savedIds) {
+    const match = byId.get(id);
+    if (match && !seen.has(id)) {
+      ordered.push(match);
+      seen.add(id);
+    }
+  }
+  for (const org of orgs) {
+    if (!seen.has(org.id)) {
+      ordered.push(org);
+    }
+  }
+  return ordered;
+}
 
 function KeyveilConsole() {
   const { theme, toggleTheme } = useTheme();
@@ -60,6 +100,7 @@ function KeyveilConsole() {
   // Navigation & Global Workspace Context
   const [activeNav, setActiveNav] = useState<NavSection>('overview');
   const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [orgOrderIds, setOrgOrderIds] = useState<string[]>(() => readSavedOrgOrder('browser'));
   const [allProjects, setAllProjects] = useState<Project[]>([]);
   const [selectedOrgId, setSelectedOrgId] = useState<string>(() => {
     try {
@@ -120,6 +161,25 @@ function KeyveilConsole() {
     [desktopProfiles, activeProfileId],
   );
 
+  const orgOrderScopeKey = activeProfileId ?? 'browser';
+
+  useEffect(() => {
+    setOrgOrderIds(readSavedOrgOrder(orgOrderScopeKey));
+  }, [orgOrderScopeKey]);
+
+  const orderedOrganizations = useMemo(
+    () => applySavedOrgOrder(organizations, orgOrderIds),
+    [organizations, orgOrderIds],
+  );
+
+  const handleReorderOrganizations = useCallback(
+    (nextIds: string[]) => {
+      setOrgOrderIds(nextIds);
+      writeSavedOrgOrder(orgOrderScopeKey, nextIds);
+    },
+    [orgOrderScopeKey],
+  );
+
   const orgProjects = useMemo(
     () =>
       selectedOrgId
@@ -129,8 +189,8 @@ function KeyveilConsole() {
   );
 
   const selectedOrg = useMemo(
-    () => organizations.find((o) => o.id === selectedOrgId) ?? organizations[0] ?? null,
-    [organizations, selectedOrgId],
+    () => orderedOrganizations.find((o) => o.id === selectedOrgId) ?? orderedOrganizations[0] ?? null,
+    [orderedOrganizations, selectedOrgId],
   );
 
   const activeProject = useMemo(
@@ -917,9 +977,10 @@ function KeyveilConsole() {
       onSelectNav={setActiveNav}
       user={user}
       system={system ?? overview?.system ?? null}
-      organizations={organizations}
+      organizations={orderedOrganizations}
       selectedOrgId={selectedOrgId}
       onSelectOrg={handleSelectOrg}
+      onReorderOrganizations={handleReorderOrganizations}
       projects={orgProjects}
       allProjects={allProjects}
       selectedProjectId={selectedProjectId}
@@ -1048,7 +1109,7 @@ function KeyveilConsole() {
             <SettingsView
               currentUser={user}
               system={system ?? overview?.system ?? null}
-              organizations={organizations}
+              organizations={orderedOrganizations}
               selectedOrgId={selectedOrgId}
               projects={allProjects}
               onRefreshGlobal={() => loadWorkspaceData()}

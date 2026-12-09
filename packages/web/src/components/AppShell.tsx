@@ -4,6 +4,8 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
 import type {
@@ -75,6 +77,7 @@ interface AppShellProps {
   organizations: Organization[];
   selectedOrgId: string;
   onSelectOrg: (orgId: string) => void;
+  onReorderOrganizations?: (orderedIds: string[]) => void;
   projects: Project[];
   allProjects?: Project[];
   selectedProjectId: string;
@@ -261,6 +264,17 @@ interface RailTooltipState {
   top: number;
 }
 
+interface OrgDragState {
+  orgId: string;
+  fromIndex: number;
+  currentIndex: number;
+  stepPx: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 export function AppShell({
   activeNav,
   onSelectNav,
@@ -269,6 +283,7 @@ export function AppShell({
   organizations,
   selectedOrgId,
   onSelectOrg,
+  onReorderOrganizations,
   projects,
   allProjects,
   selectedProjectId,
@@ -303,23 +318,42 @@ export function AppShell({
   const [openMenu, setOpenMenu] = useState<'none' | 'server' | 'account' | 'project'>('none');
   const [projectSearch, setProjectSearch] = useState('');
   const [tooltip, setTooltip] = useState<RailTooltipState | null>(null);
+  const [orgDrag, setOrgDrag] = useState<OrgDragState | null>(null);
 
   const serverWrapRef = useRef<HTMLDivElement | null>(null);
   const accountWrapRef = useRef<HTMLDivElement | null>(null);
   const projectWrapRef = useRef<HTMLDivElement | null>(null);
   const projectSearchRef = useRef<HTMLInputElement | null>(null);
+  const orgRailListRef = useRef<HTMLDivElement | null>(null);
+  const orgTileWrapRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const suppressOrgClickRef = useRef<string | null>(null);
   const lastTrayTriggerRef = useRef(trayKillSwitchTrigger);
 
   const isKillOn = Boolean(system?.globalKillSwitch);
   const isAdmin = user.role === 'admin';
   const isGlobalView = GLOBAL_NAV_SET.has(activeNav);
 
+  // Keep each organization's accent color stable even when dragged to a new slot
+  const orgAccentById = useMemo(() => {
+    const canonical = [...organizations].sort((a, b) => {
+      const timeCmp = (a.createdAt ?? '').localeCompare(b.createdAt ?? '');
+      return timeCmp !== 0 ? timeCmp : a.id.localeCompare(b.id);
+    });
+    const map = new Map<string, OrgAccent>();
+    canonical.forEach((org, idx) => {
+      map.set(org.id, getOrgAccent(idx));
+    });
+    return map;
+  }, [organizations]);
+
   const activeOrgIndex = Math.max(
     0,
     organizations.findIndex((o) => o.id === selectedOrgId),
   );
   const activeOrg = organizations[activeOrgIndex] ?? organizations[0] ?? null;
-  const activeOrgAccent = getOrgAccent(activeOrgIndex);
+  const activeOrgAccent = activeOrg
+    ? (orgAccentById.get(activeOrg.id) ?? getOrgAccent(activeOrgIndex))
+    : getOrgAccent(0);
 
   const activeProject = projects.find((p) => p.id === selectedProjectId) ?? projects[0] ?? null;
   const environments = activeProject?.environments?.length
@@ -477,7 +511,7 @@ export function AppShell({
     meta?: string,
     kbd?: string,
   ) => {
-    if (openMenu !== 'none') return;
+    if (openMenu !== 'none' || orgDrag !== null) return;
     const rect = el.getBoundingClientRect();
     setTooltip({
       title,
@@ -488,6 +522,158 @@ export function AppShell({
   };
 
   const hideRailTooltip = () => setTooltip(null);
+
+  const moveOrgByOffset = (fromIndex: number, delta: -1 | 1) => {
+    if (!onReorderOrganizations || organizations.length <= 1) return;
+    const toIndex = Math.max(0, Math.min(organizations.length - 1, fromIndex + delta));
+    if (toIndex === fromIndex) return;
+    const nextIds = organizations.map((o) => o.id);
+    const [moved] = nextIds.splice(fromIndex, 1);
+    nextIds.splice(toIndex, 0, moved);
+    onReorderOrganizations(nextIds);
+  };
+
+  const handleOrgTileKeyDown = (
+    e: ReactKeyboardEvent<HTMLButtonElement>,
+    idx: number,
+  ) => {
+    if (!e.altKey || !e.shiftKey) return;
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      moveOrgByOffset(idx, -1);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      moveOrgByOffset(idx, 1);
+    }
+  };
+
+  const handleOrgTilePointerDown = (
+    e: ReactPointerEvent<HTMLButtonElement>,
+    orgId: string,
+    fromIndex: number,
+  ) => {
+    if (!onReorderOrganizations || organizations.length <= 1) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    const btn = e.currentTarget;
+    const rect = btn.getBoundingClientRect();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const offsetY = e.clientY - rect.top;
+
+    // Capture baseline slot midpoints before any CSS translateY shifts occur
+    const centers: number[] = organizations.map((o) => {
+      const el = orgTileWrapRefs.current.get(o.id);
+      if (!el) return rect.top + rect.height / 2;
+      const r = el.getBoundingClientRect();
+      return r.top + r.height / 2;
+    });
+    const stepPx =
+      centers.length >= 2 && centers[1] > centers[0]
+        ? Math.round(centers[1] - centers[0])
+        : Math.round(rect.height + 8);
+
+    const listRect = orgRailListRef.current?.getBoundingClientRect();
+    const minTop = (listRect?.top ?? rect.top - 200) - 4;
+    const maxTop =
+      (centers.length > 0
+        ? centers[centers.length - 1] - rect.height / 2
+        : rect.top + 200) + 4;
+
+    let dragging = false;
+    let currentIndex = fromIndex;
+    const prevBodyCursor = document.body.style.cursor;
+    const prevBodyUserSelect = document.body.style.userSelect;
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      window.removeEventListener('keydown', onKeyDown);
+      if (dragging) {
+        document.body.style.cursor = prevBodyCursor;
+        document.body.style.userSelect = prevBodyUserSelect;
+      }
+      setOrgDrag(null);
+    };
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      if (!dragging) {
+        const dist = Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY);
+        if (dist < 5) return;
+        dragging = true;
+        suppressOrgClickRef.current = orgId;
+        setTooltip(null);
+        setOpenMenu('none');
+        document.body.style.cursor = 'grabbing';
+        document.body.style.userSelect = 'none';
+      }
+
+      moveEvent.preventDefault();
+      const clampedTop = Math.max(minTop, Math.min(maxTop, moveEvent.clientY - offsetY));
+      const ghostCenterY = clampedTop + rect.height / 2;
+
+      let nextIndex = fromIndex;
+      for (let i = 0; i < centers.length; i++) {
+        if (i < fromIndex && ghostCenterY < centers[i]) {
+          nextIndex = i;
+          break;
+        }
+        if (i > fromIndex && ghostCenterY > centers[i]) {
+          nextIndex = i;
+        }
+      }
+      currentIndex = nextIndex;
+
+      setOrgDrag({
+        orgId,
+        fromIndex,
+        currentIndex: nextIndex,
+        stepPx,
+        left: rect.left,
+        top: clampedTop,
+        width: rect.width,
+        height: rect.height,
+      });
+    };
+
+    const onPointerUp = () => {
+      const didDrag = dragging;
+      const finalIndex = currentIndex;
+      cleanup();
+      if (didDrag) {
+        if (finalIndex !== fromIndex) {
+          const nextIds = organizations.map((o) => o.id);
+          const [moved] = nextIds.splice(fromIndex, 1);
+          nextIds.splice(finalIndex, 0, moved);
+          onReorderOrganizations(nextIds);
+        }
+        // Clear suppressed click on next microtask/frame after click fires
+        window.setTimeout(() => {
+          if (suppressOrgClickRef.current === orgId) {
+            suppressOrgClickRef.current = null;
+          }
+        }, 60);
+      }
+    };
+
+    const onPointerCancel = () => {
+      cleanup();
+      suppressOrgClickRef.current = null;
+    };
+
+    const onKeyDown = (keyEvent: KeyboardEvent) => {
+      if (keyEvent.key === 'Escape') {
+        cleanup();
+        suppressOrgClickRef.current = null;
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    window.addEventListener('keydown', onKeyDown);
+  };
 
   const toggleMenu = (menu: 'server' | 'account' | 'project') => {
     setTooltip(null);
@@ -593,6 +779,26 @@ export function AppShell({
         drawerOpen ? 'kv-drawer-open' : ''
       } ${isDesktop ? 'kv-is-desktop' : ''} ${isKillOn ? 'kv-kill-engaged' : ''}`}
     >
+      {/* Unified macOS Overlay Titlebar Drag Strip (keeps sidebar + main 52px headers aligned to 0px!) */}
+      {isDesktop && !isKillOn && (
+        <div
+          data-tauri-drag-region
+          className="h-7 w-full shrink-0 select-none border-b flex items-center justify-center"
+          style={{
+            backgroundColor: 'var(--kv-canvas-subtle)',
+            borderColor: 'var(--kv-border)',
+          }}
+        >
+          <span
+            data-tauri-drag-region
+            className="text-[10.5px] font-mono tracking-wide select-none pointer-events-none"
+            style={{ color: 'var(--kv-text-muted)' }}
+          >
+            Keyveil — {activeHostLabel}
+          </span>
+        </div>
+      )}
+
       {/* Emergency Global Kill Switch Banner */}
       {isKillOn && (
         <div
@@ -637,14 +843,9 @@ export function AppShell({
            ================================================================= */}
         <aside className="kv-dual-sidebar" aria-label="Keyveil workspace navigation">
           {/* ===============================================================
-              BAND 1: Full-Width App Branding & Server Header (280px)
+              BAND 1: Full-Width App Branding & Server Header (280px × 52px)
              =============================================================== */}
           <div ref={serverWrapRef} className="kv-sidebar-top">
-            {/* macOS Overlay traffic lights full-width clearance bar (zero vertical divider!) */}
-            {isDesktop && !isKillOn && (
-              <div data-tauri-drag-region className="h-8 w-full shrink-0 select-none" />
-            )}
-
             <button
               type="button"
               className="kv-brand-bar"
@@ -891,30 +1092,75 @@ export function AppShell({
           <div className="flex-1 min-h-0 flex relative">
             {/* Left First Pane (56px): Orgs (top) + Global Tools (pinned bottom) */}
             <div className="kv-org-rail" aria-label="Organizations and global controls">
-              {/* Top (scrollable): 1-Click Organization Tiles */}
-              <div className="kv-org-rail-list flex-1 min-h-0 w-full overflow-y-auto flex flex-col items-center gap-2 py-2.5">
+              {/* Top (scrollable): 1-Click Drag-to-Reorder Organization Tiles */}
+              <div
+                ref={orgRailListRef}
+                className={`kv-org-rail-list flex-1 min-h-0 w-full overflow-y-auto flex flex-col items-center gap-2 py-2.5 ${
+                  orgDrag ? 'is-dragging' : ''
+                }`}
+              >
                 {organizations.map((org, idx) => {
                   const active = org.id === (activeOrg?.id ?? selectedOrgId);
-                  const palette = getOrgAccent(idx);
+                  const palette = orgAccentById.get(org.id) ?? getOrgAccent(idx);
                   const projCount = projectCountByOrg.get(org.id) ?? 0;
+                  const isDragOrigin = orgDrag?.orgId === org.id;
+
+                  let shiftY = 0;
+                  if (orgDrag && !isDragOrigin) {
+                    if (orgDrag.fromIndex < orgDrag.currentIndex) {
+                      if (idx > orgDrag.fromIndex && idx <= orgDrag.currentIndex) {
+                        shiftY = -orgDrag.stepPx;
+                      }
+                    } else if (orgDrag.fromIndex > orgDrag.currentIndex) {
+                      if (idx >= orgDrag.currentIndex && idx < orgDrag.fromIndex) {
+                        shiftY = orgDrag.stepPx;
+                      }
+                    }
+                  }
+
                   const tileStyle = {
                     '--org-accent': palette.accent,
                     '--org-accent-soft': palette.soft,
                     '--org-accent-border': palette.border,
                     '--org-accent-glow': palette.glow,
+                    transform: shiftY !== 0 ? `translateY(${shiftY}px)` : undefined,
                   } as CSSProperties;
 
                   return (
                     <div
                       key={org.id}
-                      className={`kv-org-tile-wrap ${active ? 'is-active' : ''}`}
+                      ref={(el) => {
+                        if (el) {
+                          orgTileWrapRefs.current.set(org.id, el);
+                        } else {
+                          orgTileWrapRefs.current.delete(org.id);
+                        }
+                      }}
+                      className={`kv-org-tile-wrap ${active ? 'is-active' : ''} ${
+                        isDragOrigin ? 'is-drag-origin' : ''
+                      }`}
                       style={tileStyle}
                     >
                       <span className="kv-org-pill-bar" aria-hidden="true" />
                       <button
                         type="button"
                         className={`kv-org-tile ${active ? 'kv-org-tile-snake' : ''}`}
+                        style={{
+                          touchAction: organizations.length > 1 ? 'none' : undefined,
+                          cursor:
+                            orgDrag !== null
+                              ? 'grabbing'
+                              : organizations.length > 1 && onReorderOrganizations
+                                ? 'grab'
+                                : 'pointer',
+                        }}
+                        onPointerDown={(e) => handleOrgTilePointerDown(e, org.id, idx)}
+                        onKeyDown={(e) => handleOrgTileKeyDown(e, idx)}
                         onClick={() => {
+                          if (suppressOrgClickRef.current === org.id) {
+                            suppressOrgClickRef.current = null;
+                            return;
+                          }
                           hideRailTooltip();
                           setOpenMenu('none');
                           onSelectOrg(org.id);
@@ -937,7 +1183,9 @@ export function AppShell({
                           )
                         }
                         onBlur={hideRailTooltip}
-                        aria-label={`Switch organization to ${org.name}`}
+                        aria-label={`Switch organization to ${org.name}${
+                          organizations.length > 1 ? ' (drag to reorder)' : ''
+                        }`}
                         aria-pressed={active}
                       >
                         {getOrgMonogram(org.name)}
@@ -1788,8 +2036,41 @@ export function AppShell({
           </div>
         </aside>
 
+        {/* Floating Drag Ghost for Org Icon Reordering */}
+        {orgDrag && (() => {
+          const draggedOrg = organizations.find((o) => o.id === orgDrag.orgId);
+          if (!draggedOrg) return null;
+          const palette = orgAccentById.get(draggedOrg.id) ?? getOrgAccent(orgDrag.fromIndex);
+          const isDraggedActive = draggedOrg.id === (activeOrg?.id ?? selectedOrgId);
+          return (
+            <div
+              aria-hidden="true"
+              className="kv-org-tile kv-org-drag-ghost"
+              style={
+                {
+                  '--org-accent': palette.accent,
+                  '--org-accent-soft': palette.soft,
+                  '--org-accent-border': palette.border,
+                  '--org-accent-glow': palette.glow,
+                  left: `${orgDrag.left}px`,
+                  top: `${orgDrag.top}px`,
+                  width: `${orgDrag.width}px`,
+                  height: `${orgDrag.height}px`,
+                  background: isDraggedActive
+                    ? `linear-gradient(145deg, ${palette.soft} 0%, var(--kv-rail-tile) 100%)`
+                    : 'var(--kv-rail-tile-hover)',
+                  borderColor: palette.accent,
+                  color: isDraggedActive ? palette.accent : 'var(--kv-text)',
+                } as CSSProperties
+              }
+            >
+              {getOrgMonogram(draggedOrg.name)}
+            </div>
+          );
+        })()}
+
         {/* Floating Rail Tooltip (never clipped by overflow) */}
-        {tooltip && openMenu === 'none' && (
+        {tooltip && openMenu === 'none' && !orgDrag && (
           <div
             role="tooltip"
             className="fixed left-[64px] z-[120] pointer-events-none rounded-lg border px-2.5 py-1.5 whitespace-nowrap"

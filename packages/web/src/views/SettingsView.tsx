@@ -27,6 +27,7 @@ import {
   Users,
 } from 'lucide-react';
 import { api, ApiError, getActiveServerBaseUrl } from '../lib/api';
+import { useDismissedNoticeCount } from '../lib/dismissed';
 import {
   formatBytes,
   formatRelativeTime,
@@ -73,6 +74,7 @@ export function SettingsView({
   onRefreshGlobal,
 }: SettingsViewProps) {
   const { pushToast } = useToast();
+  const [dismissedNoticeCount, resetDismissedNotices] = useDismissedNoticeCount();
   const isAdmin = currentUser.role === 'admin';
 
   // System Form
@@ -495,10 +497,26 @@ export function SettingsView({
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
-              <span className="text-xs font-mono" style={{ color: 'var(--kv-text-muted)' }}>
-                Keyveil Server v{system?.version ?? '1.0.0'}
-              </span>
+            <div className="flex items-center justify-between gap-2 flex-wrap pt-2">
+              <div className="flex items-center gap-3 flex-wrap">
+                <span className="text-xs font-mono" style={{ color: 'var(--kv-text-muted)' }}>
+                  Keyveil Server v{system?.version ?? '1.0.0'}
+                </span>
+                {dismissedNoticeCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetDismissedNotices();
+                      pushToast('Restored dismissed console tips', 'info');
+                    }}
+                    className="text-[11px] font-mono underline underline-offset-2 transition-colors hover:opacity-80"
+                    style={{ color: 'var(--kv-cyan)' }}
+                  >
+                    Restore {dismissedNoticeCount} dismissed{' '}
+                    {dismissedNoticeCount === 1 ? 'tip' : 'tips'}
+                  </button>
+                )}
+              </div>
               {isAdmin && (
                 <button type="submit" disabled={savingSystem} className="kv-btn-primary text-xs">
                   <Save className="h-3.5 w-3.5" />

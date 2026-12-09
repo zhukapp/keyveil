@@ -26,8 +26,10 @@ import {
   Tag,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { api, ApiError, type EnvImportResponse } from '../lib/api';
+import { useDismissedNotice } from '../lib/dismissed';
 import { formatRelativeTime, formatTimestamp, parseCsvList, slugify } from '../lib/format';
 import { AuthTypeBadge, HealthBadge, StatusPill } from '../components/Badges';
 import { CopyButton } from '../components/CopyButton';
@@ -93,6 +95,9 @@ export function SecretsView({
   liveTick = 0,
 }: SecretsViewProps) {
   const { pushToast } = useToast();
+  const [writeOnlyNoticeDismissed, dismissWriteOnlyNotice] = useDismissedNotice(
+    'secrets_write_only_notice',
+  );
   const canWrite = userRole === 'admin' || userRole === 'secret_writer';
   const canDelete = userRole === 'admin';
 
@@ -661,38 +666,52 @@ export function SecretsView({
         </div>
       </div>
 
-      {/* Zero-Exposure Write-Only Notice */}
-      <div
-        className="rounded-xl px-4 py-3 flex items-start sm:items-center justify-between gap-3 flex-wrap border"
-        style={{
-          backgroundColor: 'var(--kv-emerald-soft)',
-          borderColor: 'var(--kv-emerald-border)',
-        }}
-      >
-        <div className="flex items-start gap-2.5">
-          <EyeOff className="h-4 w-4 shrink-0 mt-0.5" style={{ color: 'var(--kv-emerald)' }} />
-          <div className="text-xs leading-relaxed">
-            <span className="font-semibold" style={{ color: 'var(--kv-emerald)' }}>
-              Zero-Exposure Write-Only Vault Active:
-            </span>{' '}
-            <span style={{ color: 'var(--kv-text)' }}>
-              Stored secrets display irreversible masked fingerprints (e.g.{' '}
-              <code className="font-mono">sk-p••••9f2a</code>) only. Plaintext cannot be viewed or
-              exported by any human, UI view, or control-plane API.
-            </span>
-          </div>
-        </div>
-        <span
-          className="text-[10px] font-mono uppercase tracking-widest px-2 py-0.5 rounded"
+      {/* Zero-Exposure Write-Only Notice (dismissible, persisted via cookie + localStorage) */}
+      {!writeOnlyNoticeDismissed && (
+        <div
+          className="rounded-xl px-4 py-3 flex items-start sm:items-center justify-between gap-3 flex-wrap border"
           style={{
-            backgroundColor: 'var(--kv-surface)',
-            border: '1px solid var(--kv-emerald-border)',
-            color: 'var(--kv-emerald)',
+            backgroundColor: 'var(--kv-emerald-soft)',
+            borderColor: 'var(--kv-emerald-border)',
           }}
         >
-          ENV: {allEnvs ? 'ALL' : environment.toUpperCase()}
-        </span>
-      </div>
+          <div className="flex items-start gap-2.5 flex-1 min-w-0">
+            <EyeOff className="h-4 w-4 shrink-0 mt-0.5" style={{ color: 'var(--kv-emerald)' }} />
+            <div className="text-xs leading-relaxed">
+              <span className="font-semibold" style={{ color: 'var(--kv-emerald)' }}>
+                Zero-Exposure Write-Only Vault Active:
+              </span>{' '}
+              <span style={{ color: 'var(--kv-text)' }}>
+                Stored secrets display irreversible masked fingerprints (e.g.{' '}
+                <code className="font-mono">sk-p••••9f2a</code>) only. Plaintext cannot be viewed or
+                exported by any human, UI view, or control-plane API.
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span
+              className="text-[10px] font-mono uppercase tracking-widest px-2 py-0.5 rounded kv-pill-text"
+              style={{
+                backgroundColor: 'var(--kv-surface)',
+                border: '1px solid var(--kv-emerald-border)',
+                color: 'var(--kv-emerald)',
+              }}
+            >
+              ENV: {allEnvs ? 'ALL' : environment.toUpperCase()}
+            </span>
+            <button
+              type="button"
+              onClick={dismissWriteOnlyNotice}
+              className="p-1 rounded-md transition-colors hover:bg-white/10"
+              style={{ color: 'var(--kv-emerald)' }}
+              title="Dismiss notice (won't show again)"
+              aria-label="Dismiss zero-exposure notice"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Filter Bar */}
       <div className="kv-card p-3.5 flex flex-wrap items-center gap-2.5">

@@ -16,8 +16,10 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
+import { useDismissedNotice } from '../lib/dismissed';
 import { formatNumber, formatRelativeTime, shortHash } from '../lib/format';
 import { DecisionBadge, HealthBadge, MethodBadge } from '../components/Badges';
 import { useToast } from '../components/Toast';
@@ -47,6 +49,7 @@ export function OverviewView({
   environment,
 }: OverviewViewProps) {
   const { pushToast } = useToast();
+  const [quickstartDismissed, dismissQuickstart] = useDismissedNotice('overview_quickstart_cta');
   const [verifying, setVerifying] = useState(false);
   const [liveChain, setLiveChain] = useState<AuditChainVerification | null>(null);
 
@@ -794,16 +797,16 @@ export function OverviewView({
         </div>
       </div>
 
-      {/* Quick Start CTA strip when empty */}
-      {counts.secrets === 0 && (
+      {/* Quick Start CTA strip when empty (dismissible, persisted via cookie + localStorage) */}
+      {counts.secrets === 0 && !quickstartDismissed && (
         <div
-          className="kv-card p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+          className="kv-card p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative"
           style={{
             borderColor: 'var(--kv-emerald-border)',
             background: 'linear-gradient(135deg, var(--kv-emerald-soft) 0%, var(--kv-surface) 60%)',
           }}
         >
-          <div className="flex items-start gap-3">
+          <div className="flex items-start gap-3 flex-1 min-w-0">
             <FolderGit2 className="h-5 w-5 mt-0.5 shrink-0" style={{ color: 'var(--kv-emerald)' }} />
             <div>
               <div className="text-sm font-semibold" style={{ color: 'var(--kv-text)' }}>
@@ -816,14 +819,26 @@ export function OverviewView({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('secrets')}
-            className="kv-btn-primary shrink-0"
-          >
-            Go to Secrets Vault
-            <ArrowRight className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onNavigate('secrets')}
+              className="kv-btn-primary shrink-0"
+            >
+              Go to Secrets Vault
+              <ArrowRight className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={dismissQuickstart}
+              className="p-1.5 rounded-lg transition-colors hover:bg-white/10"
+              style={{ color: 'var(--kv-text-muted)' }}
+              title="Dismiss quick-start tip (won't show again)"
+              aria-label="Dismiss quick-start tip"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       )}
     </div>
